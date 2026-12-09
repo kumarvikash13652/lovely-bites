@@ -16,7 +16,7 @@
             --text-dark: #2d2926;
             --white: #ffffff;
         }
-- { box-sizing: border-box; } 
+        * { box-sizing: border-box; }
         body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; background: var(--bg-cream); margin: 0; padding: 0; color: var(--text-dark); line-height: 1.6; }
         
         /* Header */
@@ -265,7 +265,7 @@
                 htmlContent += `
                     <div class="cart-item-row">
                         <div>
-                            <strong>${item.productName}</strong><br>
+                            <strong>${escapeHtml(item.productName)}</strong><br>
                             <span style="font-size: 0.85rem; color: #666;">₹${itemPrice} x ${itemQty} = <strong>₹${itemTotal}</strong></span>
                             <div class="item-controls">
                                 <button type="button" class="qty-mini-btn" onclick="updateCartItemQty('${doc.id}', ${itemQty - 1})">-</button>
@@ -281,7 +281,7 @@
                 drawerHtml += `
                     <div class="cart-drawer-item">
                         <div class="cart-item-info">
-                            <h4>${item.productName}</h4>
+                            <h4>${escapeHtml(item.productName)}</h4>
                             <p>₹${itemPrice} × ${itemQty}</p>
                         </div>
                         <div class="cart-item-controls">
@@ -302,95 +302,83 @@
         });
     }
 
+    const FUNCTIONS_BASE = "https://us-central1-lovelybites-e4d35.cloudfunctions.net";
+
+    function escapeHtml(value) {
+        return String(value ?? "").replace(/[&<>"']/g, function (ch) {
+            return { "&": "\x26amp;", "<": "\x26lt;", ">": "\x26gt;", '"': "\x26quot;", "'": "\x26#39;" }[ch];
+        });
+    }
+
+    // Calls our secure server functions with the logged-in user's token.
+    async function callFunction(name, payload) {
+        const token = await currentUser.getIdToken();
+        const resp = await fetch(FUNCTIONS_BASE + "/" + name, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token },
+            body: JSON.stringify(payload)
+        });
+        let data = {};
+        try { data = await resp.json(); } catch (_) {}
+        return { ok: resp.ok, data: data };
+    }
+
     async function handlePlaceOrder(e) {
         e.preventDefault();
         if (!currentUser) { alert("Pehle login karein!"); return; }
-        if (cartItemsArray.length === 0 || grandTotalAmount <= 0) { alert("Cart khaali hai!"); return; }
+        if (cartItemsArray.length === 0) { alert("Cart khaali hai!"); return; }
 
         const submitBtn = document.getElementById('place-order-btn');
         const name = document.getElementById('ship-name').value.trim();
         const phone = document.getElementById('ship-phone').value.trim();
         const address = document.getElementById('ship-address').value.trim();
 
+        const resetButton = () => {
+            submitBtn.disabled = false;
+            submitBtn.innerText = "Proceed to Pay Securely";
+        };
+
+        if (phone.replace(/\D/g, "").slice(-10).length !== 10) {
+            alert("Kripya 10-digit ka sahi phone number daalein.");
+            return;
+        }
+
         submitBtn.disabled = true;
         submitBtn.innerText = "Processing...";
 
         try {
-            const numericOrderId = "LB_" + Math.floor(100000 + Math.random() * 900000);
-
-            const response = await fetch("https://us-central1-lovelybites-e4d35.cloudfunctions.net/createCashfreeSession", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    orderId: numericOrderId,
-                    orderAmount: grandTotalAmount,
-                    customerName: name,
-                    customerPhone: phone,
-                    userId: currentUser.uid
-                })
+            // 1) Server builds the order from the REAL product prices and creates the payment session.
+            //    No order is saved yet, so an abandoned payment leaves nothing behind.
+            const created = await callFunction("createCashfreeSession", {
+                customerName: name,
+                customerPhone: phone,
+                shippingAddress: address
             });
+            const result = created.data || {};
+            const sessionId = String(result.payment_session_id || "").trim();
 
-            const result = await response.json();
-            const sessionId = result && result.payment_session_id ? String(result.payment_session_id).trim() : "";
-
-            if (!response.ok || !result || !result.success || !sessionId || !sessionId.startsWith("session_")) {
-                alert("Payment session create nahi ho paya. Error: " + JSON.stringify(result?.error || result?.message || result));
-                submitBtn.disabled = false;
-                submitBtn.innerText = "Proceed to Pay Securely";
+            if (!created.ok || !result.success || !sessionId.startsWith("session_")) {
+                alert(result.message || "Payment session create nahi ho paya. Kripya dobara try karein.");
+                resetButton();
                 return;
             }
 
-            const finalOrderId = result.order_id || numericOrderId;
-            const orderData = {
-                orderId: finalOrderId,
-                orderNumber: finalOrderId,
-                userId: currentUser.uid,
-                customerName: name,
-                customerPhone: phone,
-                shippingAddress: address,
-                items: cartItemsArray,
-                totalAmount: grandTotalAmount,
-                paymentMethod: "Cashfree Production",
-                paymentStatus: "Pending",
-                orderStatus: "Pending Payment",
-                createdAt: firebase.firestore.FieldValue.serverTimestamp()
-            };
-            const orderDocRef = await firebase.firestore().collection("orders").add(orderData);
+            // 2) Open the Cashfree payment popup (its result is NOT trusted).
+            await cashfree.checkout({ paymentSessionId: sessionId, redirectTarget: "_modal" });
 
-            const checkoutOptions = {
-                paymentSessionId: sessionId,
-                redirectTarget: "_modal"
-            };
+            // 3) Ask our server (which asks Cashfree) whether the money was really received.
+            const verified = await callFunction("verifyCashfreePayment", { orderId: result.order_id });
+            if (verified.ok && verified.data && verified.data.status === "PAID") {
+                window.location.href = "orders.html?order_id=" + encodeURIComponent(result.order_id);
+                return;
+            }
 
-            cashfree.checkout(checkoutOptions).then(async function(res) {
-                if (res && res.error) {
-                    alert(res.error.message || "Payment cancel ya fail ho gayi.");
-                    submitBtn.disabled = false;
-                    submitBtn.innerText = "Proceed to Pay Securely";
-                    return;
-                }
-
-                await orderDocRef.update({
-                    paymentStatus: "Paid",
-                    orderStatus: "Paid",
-                    paidAt: firebase.firestore.FieldValue.serverTimestamp(),
-                    cashfreeResponse: res || null
-                });
-
-                await clearUserCart(currentUser.uid);
-                window.location.href = `orders.html?order_id=${encodeURIComponent(finalOrderId)}`;
-            }).catch(function(err) {
-                console.error("Cashfree Checkout Error:", err);
-                alert("Payment status check karte waqt error aayi.");
-                submitBtn.disabled = false;
-                submitBtn.innerText = "Proceed to Pay Securely";
-            });
-
+            alert("Payment complete nahi hui, isliye koi order nahi bana. Aapka cart safe hai, dobara try kar sakte hain.\n\nAgar aapke account se paisa kat gaya hai, to order kuch der me My Orders me dikh jayega.");
+            resetButton();
         } catch (err) {
             console.error("Payment Error:", err);
-            alert("Kuch error aa gayi payment process me.");
-            submitBtn.disabled = false;
-            submitBtn.innerText = "Proceed to Pay Securely";
+            alert("Kuch error aa gayi payment process me. Agar paisa kat gaya hai to My Orders check karein.");
+            resetButton();
         }
     }
 </script>

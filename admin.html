@@ -76,7 +76,7 @@
                 <!-- CSV Upload Box -->
                 <div class="bg-white p-6 rounded-xl shadow space-y-4">
                     <h3 class="text-lg font-bold text-gray-800">Bulk CSV Sync</h3>
-                    <p class="text-xs text-gray-500">Supports full columns: <code>id, name, image_url, price, mrp, rrp, stock, category, weight, origin, rank, product_description, seo_text, Meta_title, Meta_description, sku</code></p>
+                    <p class="text-xs text-gray-500">Supports full columns: <code>id, name, image_url, price, mrp, rrp, stock, category, weight, origin, rank, product_description, seo_text, Meta_title, Meta_description, sku, taxPercent</code></p>
                     <div class="flex items-center gap-4">
                         <input type="file" id="csvFile" accept=".csv" class="border p-2 rounded w-full text-sm">
                         <button onclick="uploadCSV()" class="bg-blue-600 text-white px-5 py-2 rounded font-semibold text-sm hover:bg-blue-700 whitespace-nowrap">
@@ -96,6 +96,7 @@
                                     <th class="p-4">ID / Name</th>
                                     <th class="p-4">Price (₹)</th>
                                     <th class="p-4">MRP (₹)</th>
+                                    <th class="p-4">GST (%)</th>
                                     <th class="p-4">Stock</th>
                                     <th class="p-4">Action</th>
                                 </tr>
@@ -119,6 +120,12 @@
 
     <script>
         const db = firebase.firestore();
+
+        function esc(value) {
+            return String(value ?? "").replace(/[&<>"']/g, function (ch) {
+                return { "&": "\x26amp;", "<": "\x26lt;", ">": "\x26gt;", '"': "\x26quot;", "'": "\x26#39;" }[ch];
+            });
+        }
 
         // Auth Listener
         firebase.auth().onAuthStateChanged(async (user) => {
@@ -193,8 +200,8 @@
                         dateStr = order.timestamp.toDate().toLocaleString();
                     }
                     
-                    const payMode = (order.paymentMethod || order.paymentMode || order.payment_mode || order.mode || 'Online').toUpperCase();
-                    let payStatus = (order.paymentStatus || order.payment_status || order.status || 'PENDING').toUpperCase();
+                    const payMode = esc((order.paymentMethod || order.paymentMode || order.payment_mode || order.mode || 'Online').toUpperCase());
+                    let payStatus = esc((order.paymentStatus || order.payment_status || order.status || 'PENDING').toUpperCase());
                     
                     let statusBadgeClass = 'bg-yellow-100 text-yellow-700';
                     if (payStatus.includes('SUCCESS') || payStatus.includes('PAID') || payStatus.includes('PREPAID')) {
@@ -203,17 +210,17 @@
                         statusBadgeClass = 'bg-blue-100 text-blue-700';
                     }
 
-                    const customerName = order.customerName || order.name || 'N/A';
-                    const customerPhone = order.customerPhone || order.phone || 'N/A';
-                    const customerAddress = order.shippingAddress || order.address || 'N/A';
+                    const customerName = esc(order.customerName || order.name || 'N/A');
+                    const customerPhone = esc(order.customerPhone || order.phone || 'N/A');
+                    const customerAddress = esc(order.shippingAddress || order.address || 'N/A');
                     const orderTotal = order.totalAmount || order.total || order.amount || 0;
                     const currentStatus = order.orderStatus || order.status || 'Pending';
-                    const trackingVal = order.trackingInfo || order.tracking || '';
+                    const trackingVal = esc(order.trackingInfo || order.tracking || '');
 
                     tbody.innerHTML += `
-                        <tr class="hover:bg-gray-50">
+                        <tr class="hover:bg-gray-50 ${(payStatus === 'PENDING' || payStatus === 'FAILED' || payStatus === 'UNPAID') ? 'opacity-50' : ''}">
                             <td class="p-4 align-top">
-                                <span class="font-bold text-gray-900">${order.orderId || order.orderNumber || '#' + doc.id}</span>
+                                <span class="font-bold text-gray-900">${esc(order.orderId || order.orderNumber || '#' + doc.id)}</span>
                                 <div class="text-xs text-gray-500 mt-1">${dateStr}</div>
                             </td>
                             <td class="p-4 align-top">
@@ -234,6 +241,7 @@
                                 <div>
                                     <label class="text-[10px] text-gray-500 uppercase block">Status</label>
                                     <select onchange="updateOrderStatus('${doc.id}', this.value)" class="border p-1.5 rounded text-xs bg-white font-medium">
+                                        <option value="Placed" ${currentStatus === 'Placed' ? 'selected' : ''}>Placed (Paid)</option>
                                         <option value="Pending" ${currentStatus === 'Pending' ? 'selected' : ''}>Pending</option>
                                         <option value="Processing" ${currentStatus === 'Processing' ? 'selected' : ''}>Processing</option>
                                         <option value="Shipped" ${currentStatus === 'Shipped' ? 'selected' : ''}>Shipped</option>
@@ -276,7 +284,7 @@
             db.collection("products").onSnapshot(snapshot => {
                 tbody.innerHTML = "";
                 if(snapshot.empty) {
-                    tbody.innerHTML = `<tr><td colspan="5" class="p-6 text-center text-gray-500">No products found. Upload via CSV.</td></tr>`;
+                    tbody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-gray-500">No products found. Upload via CSV.</td></tr>`;
                     return;
                 }
                 snapshot.forEach(doc => {
@@ -284,11 +292,12 @@
                     tbody.innerHTML += `
                         <tr class="hover:bg-gray-50">
                             <td class="p-4">
-                                <div class="font-semibold text-gray-800">${prod.name || 'Unnamed'}</div>
+                                <div class="font-semibold text-gray-800">${esc(prod.name || 'Unnamed')}</div>
                                 <div class="text-xs text-gray-400">ID: ${doc.id}</div>
                             </td>
                             <td class="p-4">₹<input type="number" id="p-price-${doc.id}" value="${prod.price || 0}" class="border p-1 rounded w-20 text-xs"></td>
                             <td class="p-4">₹<input type="number" id="p-mrp-${doc.id}" value="${prod.mrp || 0}" class="border p-1 rounded w-20 text-xs"></td>
+                            <td class="p-4"><input type="number" step="0.01" id="p-tax-${doc.id}" value="${prod.taxPercent ?? ''}" placeholder="GST %" class="border p-1 rounded w-16 text-xs ${prod.taxPercent === undefined || prod.taxPercent === null ? 'border-red-500' : ''}">%</td>
                             <td class="p-4"><input type="number" id="p-stock-${doc.id}" value="${prod.stock || 0}" class="border p-1 rounded w-16 text-xs"></td>
                             <td class="p-4">
                                 <button onclick="updateSingleProduct('${doc.id}')" class="bg-green-600 text-white px-3 py-1 rounded text-xs font-semibold hover:bg-green-700">Update</button>
@@ -302,8 +311,15 @@
             const price = parseFloat(document.getElementById(`p-price-${docId}`).value) || 0;
             const mrp = parseFloat(document.getElementById(`p-mrp-${docId}`).value) || 0;
             const stock = parseInt(document.getElementById(`p-stock-${docId}`).value) || 0;
+            const taxRaw = document.getElementById(`p-tax-${docId}`).value;
+            const updates = { price, mrp, stock };
+            if (taxRaw !== '') {
+                const tax = parseFloat(taxRaw);
+                if (isNaN(tax) || tax < 0 || tax > 100) { alert("GST % must be between 0 and 100."); return; }
+                updates.taxPercent = tax;
+            }
 
-            db.collection("products").doc(docId).update({ price, mrp, stock })
+            db.collection("products").doc(docId).update(updates)
             .then(() => alert("Product updated successfully!"))
             .catch(err => alert("Error: " + err.message));
         }
@@ -376,6 +392,11 @@
                         Meta_description: getVal('meta_description'),
                         sku: getVal('sku')
                     };
+
+                    const taxCell = getVal('taxpercent');
+                    if (taxCell !== '' && !isNaN(parseFloat(taxCell))) {
+                        productData.taxPercent = parseFloat(taxCell);
+                    }
 
                     const docRef = db.collection("products").doc(productId);
                     batch.set(docRef, productData, { merge: true });

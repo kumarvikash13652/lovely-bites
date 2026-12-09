@@ -200,6 +200,35 @@ burger.addEventListener('click', () => menu.classList.toggle('active'));
 let currentUser = null;
 window.ordersStore = {};
 
+const FUNCTIONS_BASE = "https://us-central1-lovelybites-e4d35.cloudfunctions.net";
+
+function esc(value) {
+return String(value ?? "").replace(/[&<>"']/g, function (ch) {
+return { "&": "\x26amp;", "<": "\x26lt;", ">": "\x26gt;", '"': "\x26quot;", "'": "\x26#39;" }[ch];
+});
+}
+
+// Unpaid / abandoned checkouts must never appear as orders.
+function isUnpaidOrder(order) {
+const pay = String(order.paymentStatus || "").toUpperCase();
+const status = String(order.orderStatus || "").toUpperCase();
+return pay === "PENDING" || pay === "FAILED" || pay === "UNPAID" || status === "PENDING PAYMENT";
+}
+
+// When Cashfree redirects back here (?order_id=...), ask the server to confirm the payment.
+async function verifyReturnedOrder(user, orderId) {
+try {
+const token = await user.getIdToken();
+await fetch(FUNCTIONS_BASE + "/verifyCashfreePayment", {
+method: "POST",
+headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token },
+body: JSON.stringify({ orderId: orderId })
+});
+} catch (e) {
+console.warn("Payment verification call failed:", e);
+}
+}
+
 function toggleCartDrawer(open) {
 const drawer = document.getElementById('cart-drawer');
 const overlay = document.getElementById('cart-overlay');
@@ -242,6 +271,9 @@ firebase.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider());
 }
 
 if (user) {
+const returnedOrderId = new URLSearchParams(window.location.search).get('order_id');
+if (returnedOrderId) { verifyReturnedOrder(user, returnedOrderId); }
+
 // Fetch Cart Count & Drawer Items
 firebase.firestore().collection("users").doc(user.uid).collection("cart").onSnapshot((snapshot) => {
 let totalCount = 0;
@@ -261,7 +293,7 @@ subtotal += price * qty;
 drawerHtml += `
 <div class="cart-drawer-item">
 <div class="cart-item-info">
-<h4>${item.productName}</h4>
+<h4>${esc(item.productName)}</h4>
 <p>₹${price} × ${qty}</p>
 </div>
 <div class="cart-item-controls">
@@ -305,6 +337,12 @@ let timeB = b.createdAt?.seconds || b.timestamp?.seconds || 0;
 return timeB - timeA;
 });
 
+ordersArray = ordersArray.filter(o => !isUnpaidOrder(o));
+if (ordersArray.length === 0) {
+ordersWrapper.innerHTML = "<p style='text-align: center; padding: 40px;'>Aapne abhi tak koi order place nahi kiya hai!</p>";
+return;
+}
+
 let ordersHTML = "";
 ordersArray.forEach(order => {
 const orderId = order.id;
@@ -330,7 +368,7 @@ const itemQty = Number(item.qty || item.quantity || 1);
 const itemPrice = Number(item.price || 0);
 itemsHTML += `
 <div class="order-item-row">
-<span>${item.productName || item.name || 'Product'} (x${itemQty})</span>
+<span>${esc(item.productName || item.name || 'Product')} (x${itemQty})</span>
 <span>₹${(itemPrice * itemQty).toFixed(2)}</span>
 </div>
 `;
@@ -357,12 +395,12 @@ ordersHTML += `
 <div class="order-card">
 <div class="order-header">
 <span class="order-id">Order ID: #${displayOrderId}</span>
-<span class="order-status">${currentStatus}</span>
+<span class="order-status">${esc(currentStatus)}</span>
 </div>
 <div class="order-body">
 <p><strong>Date:</strong> ${dateStr}</p>
-<p><strong>Shipping To:</strong> ${order.customerName || 'N/A'} (${order.customerPhone || 'N/A'})</p>
-<p><strong>Address:</strong> ${order.shippingAddress || order.address || 'N/A'}</p>
+<p><strong>Shipping To:</strong> ${esc(order.customerName || 'N/A')} (${esc(order.customerPhone || 'N/A')})</p>
+<p><strong>Address:</strong> ${esc(order.shippingAddress || order.address || 'N/A')}</p>
 <p><strong>Payment:</strong> ${(order.paymentMethod || 'Online').toUpperCase()} (${(order.paymentStatus || 'Paid').toUpperCase()})</p>
 ${trackingHTML}
 
