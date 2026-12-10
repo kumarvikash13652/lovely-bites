@@ -76,7 +76,17 @@
                 <!-- CSV Upload Box -->
                 <div class="bg-white p-6 rounded-xl shadow space-y-4">
                     <h3 class="text-lg font-bold text-gray-800">Bulk CSV Sync</h3>
-                    <p class="text-xs text-gray-500">Supports full columns: <code>id, name, image_url, price, mrp, rrp, stock, category, weight, origin, rank, product_description, seo_text, Meta_title, Meta_description, sku, taxPercent</code></p>
+                    <div class="flex flex-wrap gap-3">
+                        <button onclick="downloadSampleCSV()" class="bg-gray-700 text-white px-4 py-2 rounded font-semibold text-sm hover:bg-gray-800">⬇ Download Sample CSV</button>
+                        <button onclick="exportProductsCSV()" class="bg-indigo-600 text-white px-4 py-2 rounded font-semibold text-sm hover:bg-indigo-700">⬇ Export All Products (edit in Excel, then re-upload)</button>
+                    </div>
+                    <ul class="text-xs text-gray-600 list-disc pl-5 space-y-1">
+                        <li><b>id</b> is the only compulsory column. An existing id updates that product. A new id creates a product (it then needs <b>name</b> and <b>price</b>).</li>
+                        <li>Only the columns present in your file are changed, and blank cells are left as they are. So a file with just <code>id, rank</code> only changes ranks.</li>
+                        <li><b>rank</b> = position on the shop page (1 = first). 0 or blank = shown after all ranked products.</li>
+                        <li><b>show_in_carousel</b> = TRUE / FALSE for the homepage carousel, and <b>carousel_rank</b> = its position there (1 = first).</li>
+                        <li><b>taxPercent</b> = GST % (5, 12 or 18). Save the file as <b>CSV UTF-8</b>.</li>
+                    </ul>
                     <div class="flex items-center gap-4">
                         <input type="file" id="csvFile" accept=".csv" class="border p-2 rounded w-full text-sm">
                         <button onclick="uploadCSV()" class="bg-blue-600 text-white px-5 py-2 rounded font-semibold text-sm hover:bg-blue-700 whitespace-nowrap">
@@ -88,7 +98,7 @@
 
                 <!-- Product Live Table -->
                 <div class="bg-white rounded-xl shadow overflow-hidden">
-                    <div class="p-4 border-b font-bold text-gray-700">Live Product Database</div>
+                    <div class="p-4 border-b font-bold text-gray-700">Live Product Database <span class="font-normal text-xs text-gray-500">(listed in the same order customers see: Shop Rank 1, 2, 3 ... then unranked)</span></div>
                     <div class="overflow-x-auto">
                         <table class="w-full border-collapse text-left text-sm">
                             <thead class="bg-gray-100 text-gray-700 uppercase text-xs">
@@ -98,6 +108,8 @@
                                     <th class="p-4">MRP (₹)</th>
                                     <th class="p-4">GST (%)</th>
                                     <th class="p-4">Stock</th>
+                                    <th class="p-4" title="Position on the shop page. 1 = first, 0 = after ranked products">Shop Rank</th>
+                                    <th class="p-4" title="Tick to show on the homepage carousel and set its position">Home Carousel</th>
                                     <th class="p-4">Action</th>
                                 </tr>
                             </thead>
@@ -278,27 +290,41 @@
             .catch(err => alert("Error: " + err.message));
         }
 
+        // Same ordering the shop page uses: rank 1,2,3... first, unranked (0/blank) after, then by name
+        function compareProductDocs(x, y) {
+            const dx = x.data(), dy = y.data();
+            const rx = Number(dx.rank) > 0 ? Number(dx.rank) : Infinity;
+            const ry = Number(dy.rank) > 0 ? Number(dy.rank) : Infinity;
+            if (rx !== ry) return rx < ry ? -1 : 1;
+            return String(dx.name || "").localeCompare(String(dy.name || ""));
+        }
+
         // Load Products
         function loadProducts() {
             const tbody = document.getElementById('admin-products-body');
             db.collection("products").onSnapshot(snapshot => {
                 tbody.innerHTML = "";
-                if(snapshot.empty) {
-                    tbody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-gray-500">No products found. Upload via CSV.</td></tr>`;
+                if (snapshot.empty) {
+                    tbody.innerHTML = `<tr><td colspan="8" class="p-6 text-center text-gray-500">No products found. Upload via CSV.</td></tr>`;
                     return;
                 }
-                snapshot.forEach(doc => {
+                snapshot.docs.slice().sort(compareProductDocs).forEach(doc => {
                     const prod = doc.data();
                     tbody.innerHTML += `
                         <tr class="hover:bg-gray-50">
                             <td class="p-4">
                                 <div class="font-semibold text-gray-800">${esc(prod.name || 'Unnamed')}</div>
-                                <div class="text-xs text-gray-400">ID: ${doc.id}</div>
+                                <div class="text-xs text-gray-400">ID: ${esc(doc.id)}</div>
                             </td>
                             <td class="p-4">₹<input type="number" id="p-price-${doc.id}" value="${prod.price || 0}" class="border p-1 rounded w-20 text-xs"></td>
                             <td class="p-4">₹<input type="number" id="p-mrp-${doc.id}" value="${prod.mrp || 0}" class="border p-1 rounded w-20 text-xs"></td>
                             <td class="p-4"><input type="number" step="0.01" id="p-tax-${doc.id}" value="${prod.taxPercent ?? ''}" placeholder="GST %" class="border p-1 rounded w-16 text-xs ${prod.taxPercent === undefined || prod.taxPercent === null ? 'border-red-500' : ''}">%</td>
                             <td class="p-4"><input type="number" id="p-stock-${doc.id}" value="${prod.stock || 0}" class="border p-1 rounded w-16 text-xs"></td>
+                            <td class="p-4"><input type="number" min="0" step="1" id="p-rank-${doc.id}" value="${Number(prod.rank) > 0 ? Number(prod.rank) : 0}" class="border p-1 rounded w-16 text-xs"></td>
+                            <td class="p-4">
+                                <label class="flex items-center gap-2 text-xs"><input type="checkbox" id="p-car-${doc.id}" ${prod.showInCarousel === true ? 'checked' : ''}> Show</label>
+                                <input type="number" min="0" step="1" id="p-carrank-${doc.id}" value="${Number(prod.carouselRank) > 0 ? Number(prod.carouselRank) : 0}" title="Carousel position (1 = first)" class="border p-1 rounded w-16 text-xs mt-1">
+                            </td>
                             <td class="p-4">
                                 <button onclick="updateSingleProduct('${doc.id}')" class="bg-green-600 text-white px-3 py-1 rounded text-xs font-semibold hover:bg-green-700">Update</button>
                             </td>
@@ -311,8 +337,11 @@
             const price = parseFloat(document.getElementById(`p-price-${docId}`).value) || 0;
             const mrp = parseFloat(document.getElementById(`p-mrp-${docId}`).value) || 0;
             const stock = parseInt(document.getElementById(`p-stock-${docId}`).value) || 0;
+            const rank = Math.max(0, parseInt(document.getElementById(`p-rank-${docId}`).value) || 0);
+            const showInCarousel = document.getElementById(`p-car-${docId}`).checked;
+            const carouselRank = Math.max(0, parseInt(document.getElementById(`p-carrank-${docId}`).value) || 0);
             const taxRaw = document.getElementById(`p-tax-${docId}`).value;
-            const updates = { price, mrp, stock };
+            const updates = { price, mrp, stock, rank, showInCarousel, carouselRank };
             if (taxRaw !== '') {
                 const tax = parseFloat(taxRaw);
                 if (isNaN(tax) || tax < 0 || tax > 100) { alert("GST % must be between 0 and 100."); return; }
@@ -324,96 +353,217 @@
             .catch(err => alert("Error: " + err.message));
         }
 
-        function parseCSVLine(text) {
-            let result = [];
-            let entry = "";
-            let inQuotes = false;
-            for (let i = 0; i < text.length; i++) {
-                let char = text[i];
-                if (char === '"') {
-                    inQuotes = !inQuotes;
-                } else if (char === ',' && !inQuotes) {
-                    result.push(entry.trim());
-                    entry = "";
-                } else {
-                    entry += char;
-                }
-            }
-            result.push(entry.trim());
-            return result.map(val => val.replace(/^"|"$/g, ''));
+        // ---------------- CSV: sample, export, upload ----------------
+        const CSV_COLUMNS = [
+            "id", "name", "sku", "category", "price", "mrp", "rrp", "taxPercent", "stock",
+            "weight", "origin", "image_url", "rank", "show_in_carousel", "carousel_rank",
+            "product_description", "seo_text", "Meta_title", "Meta_description"
+        ];
+
+        function csvCell(value) {
+            const text = String(value ?? "");
+            return /[",\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
         }
 
-        function uploadCSV() {
+        function downloadCSVFile(filename, rows) {
+            const text = rows.map(r => r.map(csvCell).join(",")).join("\r\n");
+            // BOM so Excel opens Hindi / special characters correctly
+            const blob = new Blob(["\uFEFF" + text], { type: "text/csv;charset=utf-8;" });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = filename;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            URL.revokeObjectURL(url);
+        }
+
+        function downloadSampleCSV() {
+            const rows = [
+                CSV_COLUMNS,
+                ["SAMPLE_001", "Mithila Makhana 250g", "SAMPLE_001", "Makhana", 299, 349, 349, 12, 50, "250g", "India",
+                 "https://example.com/makhana.jpg", 1, "TRUE", 1, "Handpicked premium fox nuts from Mithila.", "", "Buy Mithila Makhana Online", "Premium Mithila makhana, delivered fresh."],
+                ["SAMPLE_002", "Katarni Poha 500g", "SAMPLE_002", "Poha", 120, 140, 140, 5, 80, "500g", "India",
+                 "https://example.com/poha.jpg", 2, "FALSE", 0, "Fragrant Katarni poha from Bihar.", "", "Buy Katarni Poha Online", "Authentic Katarni poha."]
+            ];
+            downloadCSVFile("lovelybites-products-sample.csv", rows);
+            alert("Sample downloaded. Rows with ids starting SAMPLE_ are ignored on upload, so replace them with your real ids before uploading.");
+        }
+
+        async function exportProductsCSV() {
+            try {
+                const snap = await db.collection("products").get();
+                const docs = snap.docs.slice().sort(compareProductDocs);
+                const rows = [CSV_COLUMNS];
+                docs.forEach(doc => {
+                    const p = doc.data();
+                    rows.push([
+                        doc.id, p.name || "", p.sku || "", p.category || "", p.price ?? "", p.mrp ?? "", p.rrp ?? "",
+                        p.taxPercent ?? "", p.stock ?? "", p.weight || "", p.origin || "", p.image_url || "",
+                        Number(p.rank) > 0 ? Number(p.rank) : 0, p.showInCarousel === true ? "TRUE" : "FALSE",
+                        Number(p.carouselRank) > 0 ? Number(p.carouselRank) : 0,
+                        p.product_description || "", p.seo_text || "", p.Meta_title || "", p.Meta_description || ""
+                    ]);
+                });
+                downloadCSVFile("lovelybites-products-" + new Date().toISOString().slice(0, 10) + ".csv", rows);
+            } catch (err) {
+                alert("Export failed: " + err.message);
+            }
+        }
+
+        // Full CSV parser: quotes, "" escapes, line breaks inside cells, Excel BOM
+        function parseCSV(text) {
+            if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+            const rows = [];
+            let row = [], field = "", inQuotes = false;
+            for (let i = 0; i < text.length; i++) {
+                const c = text[i];
+                if (inQuotes) {
+                    if (c === '"') {
+                        if (text[i + 1] === '"') { field += '"'; i++; } else { inQuotes = false; }
+                    } else {
+                        field += c;
+                    }
+                } else if (c === '"') {
+                    inQuotes = true;
+                } else if (c === ',') {
+                    row.push(field); field = "";
+                } else if (c === '\n' || c === '\r') {
+                    if (c === '\r' && text[i + 1] === '\n') i++;
+                    row.push(field); rows.push(row); row = []; field = "";
+                } else {
+                    field += c;
+                }
+            }
+            if (field !== "" || row.length > 0) { row.push(field); rows.push(row); }
+            return rows.filter(r => r.some(cell => String(cell).trim() !== ""));
+        }
+
+        async function uploadCSV() {
             const fileInput = document.getElementById('csvFile');
             const statusText = document.getElementById('csv-status');
             if (fileInput.files.length === 0) { alert("Please select a CSV file first!"); return; }
 
-            const file = fileInput.files[0];
-            const reader = new FileReader();
+            try {
+                statusText.innerText = "Reading file...";
+                const rows = parseCSV(await fileInput.files[0].text());
+                if (rows.length < 2) { alert("CSV file is empty or invalid!"); statusText.innerText = ""; return; }
 
-            reader.onload = async function(e) {
-                const text = e.target.result;
-                const lines = text.split(/\r\n|\n/);
-                if (lines.length < 2) { alert("CSV file is empty or invalid!"); return; }
+                const headers = rows[0].map(h => String(h).trim().toLowerCase());
+                if (!headers.includes("id")) { alert('The CSV needs an "id" column.'); statusText.innerText = ""; return; }
 
-                statusText.innerText = "Parsing headers and syncing with Firestore...";
+                statusText.innerText = "Checking against existing products...";
+                const existingIds = new Set((await db.collection("products").get()).docs.map(d => d.id));
 
-                const headers = parseCSVLine(lines[0]).map(h => h.toLowerCase());
-                
-                let batch = db.batch();
-                let count = 0;
+                const writes = [];
+                const problems = [];
+                const seen = new Set();
+                let created = 0, updated = 0;
 
-                for (let i = 1; i < lines.length; i++) {
-                    if (!lines[i].trim()) continue;
-                    const data = parseCSVLine(lines[i]);
-                    
-                    function getVal(colName) {
-                        const index = headers.indexOf(colName.toLowerCase());
-                        return (index !== -1 && data[index] !== undefined) ? data[index] : '';
-                    }
-
-                    const productId = getVal('id');
-                    if (!productId) continue;
-
-                    const productData = {
-                        name: getVal('name'),
-                        image_url: getVal('image_url'),
-                        price: parseFloat(getVal('price')) || 0,
-                        mrp: parseFloat(getVal('mrp')) || 0,
-                        rrp: parseFloat(getVal('rrp')) || 0,
-                        stock: parseInt(getVal('stock')) || 0,
-                        category: getVal('category') || 'General',
-                        weight: getVal('weight'),
-                        origin: getVal('origin'),
-                        rank: parseInt(getVal('rank')) || 0,
-                        product_description: getVal('product_description'),
-                        seo_text: getVal('seo_text'),
-                        Meta_title: getVal('meta_title'),
-                        Meta_description: getVal('meta_description'),
-                        sku: getVal('sku')
+                for (let i = 1; i < rows.length; i++) {
+                    const rowNo = i + 1;
+                    const r = rows[i];
+                    // null = column not in file, "" = column present but cell blank
+                    const get = (name) => {
+                        const idx = headers.indexOf(name);
+                        return idx === -1 ? null : String(r[idx] ?? "").trim();
                     };
 
-                    const taxCell = getVal('taxpercent');
-                    if (taxCell !== '' && !isNaN(parseFloat(taxCell))) {
-                        productData.taxPercent = parseFloat(taxCell);
+                    const id = get("id");
+                    if (!id) { problems.push(`Row ${rowNo}: id is empty`); continue; }
+                    if (!/^[A-Za-z0-9_-]{1,60}$/.test(id)) { problems.push(`Row ${rowNo}: id "${id}" may only contain letters, numbers, - and _`); continue; }
+                    if (/^SAMPLE_/i.test(id)) { problems.push(`Row ${rowNo}: ${id} is a sample row, skipped`); continue; }
+                    if (seen.has(id)) { problems.push(`Row ${rowNo}: id ${id} appears twice, skipped`); continue; }
+                    seen.add(id);
+
+                    const data = {};
+                    let bad = null;
+
+                    const num = (col, field, opts) => {
+                        const v = get(col);
+                        if (v === null || v === "" || bad) return;
+                        const n = Number(v);
+                        if (!isFinite(n) || n < 0 || (opts.max !== undefined && n > opts.max)) { bad = `${col} "${v}" is not valid`; return; }
+                        data[field] = opts.int ? Math.round(n) : n;
+                    };
+                    const txt = (col, field) => {
+                        const v = get(col);
+                        if (v !== null && v !== "") data[field] = v;
+                    };
+
+                    txt("name", "name");
+                    txt("sku", "sku");
+                    txt("category", "category");
+                    txt("weight", "weight");
+                    txt("origin", "origin");
+                    txt("image_url", "image_url");
+                    txt("product_description", "product_description");
+                    txt("seo_text", "seo_text");
+                    txt("meta_title", "Meta_title");
+                    txt("meta_description", "Meta_description");
+                    num("price", "price", {});
+                    num("mrp", "mrp", {});
+                    num("rrp", "rrp", {});
+                    num("taxpercent", "taxPercent", { max: 100 });
+                    num("stock", "stock", { int: true });
+                    num("rank", "rank", { int: true });
+                    num("carousel_rank", "carouselRank", { int: true });
+
+                    const carVal = get("show_in_carousel");
+                    if (carVal !== null && carVal !== "" && !bad) {
+                        const v = carVal.toLowerCase();
+                        if (["true", "yes", "y", "1"].includes(v)) data.showInCarousel = true;
+                        else if (["false", "no", "n", "0"].includes(v)) data.showInCarousel = false;
+                        else bad = `show_in_carousel "${carVal}" must be TRUE or FALSE`;
                     }
 
-                    const docRef = db.collection("products").doc(productId);
-                    batch.set(docRef, productData, { merge: true });
-                    count++;
+                    if (!bad && data.image_url && !/^https?:\/\//i.test(data.image_url)) bad = "image_url must start with https://";
+
+                    const isNew = !existingIds.has(id);
+                    if (!bad && isNew) {
+                        if (!data.name || !(data.price > 0)) bad = "new product needs a name and a price above 0";
+                        else {
+                            if (data.category === undefined) data.category = "General";
+                            if (data.stock === undefined) data.stock = 0;
+                            if (data.rank === undefined) data.rank = 0;
+                        }
+                    }
+
+                    if (bad) { problems.push(`Row ${rowNo} (${id}): ${bad}`); continue; }
+
+                    data.updatedAt = firebase.firestore.FieldValue.serverTimestamp();
+                    writes.push({ id, data });
+                    if (isNew) created++; else updated++;
                 }
 
-                try {
-                    await batch.commit();
-                    statusText.innerText = `Success! ${count} products synchronized with all fields.`;
-                    alert(`${count} products successfully synchronized!`);
-                } catch (error) {
-                    console.error("CSV Batch Error:", error);
-                    statusText.innerText = "Sync failed.";
-                    alert("Error: " + error.message);
+                if (problems.length > 0) {
+                    const shown = problems.slice(0, 10).join("\n") + (problems.length > 10 ? `\n...and ${problems.length - 10} more` : "");
+                    if (writes.length === 0) { alert("Nothing was uploaded. Problems found:\n\n" + shown); statusText.innerText = "Upload cancelled: no valid rows."; return; }
+                    if (!confirm(`${problems.length} row(s) have problems and will be skipped:\n\n${shown}\n\nUpload the other ${writes.length} valid row(s)?`)) {
+                        statusText.innerText = "Upload cancelled.";
+                        return;
+                    }
                 }
-            };
-            reader.readAsText(file);
+
+                statusText.innerText = `Saving ${writes.length} products...`;
+                for (let start = 0; start < writes.length; start += 400) {
+                    const batch = db.batch();
+                    writes.slice(start, start + 400).forEach(w => {
+                        batch.set(db.collection("products").doc(w.id), w.data, { merge: true });
+                    });
+                    await batch.commit();
+                }
+
+                const msg = `Done: ${updated} updated, ${created} created, ${problems.length} skipped.`;
+                statusText.innerText = msg;
+                alert(msg);
+                fileInput.value = "";
+            } catch (error) {
+                console.error("CSV Sync Error:", error);
+                statusText.innerText = "Sync failed.";
+                alert("Error: " + error.message);
+            }
         }
 
         function adminLogout() {

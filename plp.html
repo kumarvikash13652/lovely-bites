@@ -394,10 +394,19 @@
                     price: Number(data.price || data.amount || 0),
                     weight: data.weight || "N/A",
                     imageUrl: data.image_url || data.imageUrl || data.image || 'https://i.ibb.co/mFyGcMzs/Whats-App-Image-2026-04-21-at-12-22-57-removebg-preview.png',
-                    stock: stockVal
+                    stock: stockVal,
+                    rank: Number(data.rank) > 0 ? Number(data.rank) : 0
                 };
                 allProducts.push(product);
                 categoriesSet.add(product.category);
+            });
+
+            // Order set from admin: Shop Rank 1, 2, 3... first; unranked (0) after; then by name
+            allProducts.sort((a, b) => {
+                const ra = a.rank > 0 ? a.rank : Infinity;
+                const rb = b.rank > 0 ? b.rank : Infinity;
+                if (ra !== rb) return ra < rb ? -1 : 1;
+                return String(a.productName).localeCompare(String(b.productName));
             });
 
             categorySelect.innerHTML = '<option value="all">All Categories</option>';
