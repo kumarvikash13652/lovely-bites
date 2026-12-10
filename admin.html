@@ -220,7 +220,7 @@
                     tbody.innerHTML += `
                         <tr class="hover:bg-gray-50 ${(payStatus === 'PENDING' || payStatus === 'FAILED' || payStatus === 'UNPAID') ? 'opacity-50' : ''}">
                             <td class="p-4 align-top">
-                                <span class="font-bold text-gray-900">${esc(order.orderId || order.orderNumber || '#' + doc.id)}</span>
+                                <span class="font-bold text-gray-900">${esc(order.orderId || order.orderNumber || '#' + doc.id)}</span>${(order.stockShortfall && order.stockShortfall.length) ? '<div class="text-xs font-bold text-red-600 mt-1">⚠ Stock short: ' + esc(order.stockShortfall.join(', ')) + ' (refund / contact customer)</div>' : ''}
                                 <div class="text-xs text-gray-500 mt-1">${dateStr}</div>
                             </td>
                             <td class="p-4 align-top">
