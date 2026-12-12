@@ -169,6 +169,30 @@
                     <p class="text-xs text-gray-500">Codes that were already e-mailed keep the % and expiry they were issued with. A new % applies to new sign-ups only.</p>
                 </div>
                 <div class="bg-white p-6 rounded-xl shadow space-y-4">
+                    <h3 class="text-lg font-bold text-gray-800">Top strip messages</h3>
+                    <p class="text-sm text-gray-500">The blue strip at the top of every page shows a different message depending on whether the visitor is logged in.</p>
+                    <div class="border rounded-lg p-4 space-y-2">
+                        <p class="font-semibold text-gray-800">1. Visitors who are NOT logged in</p>
+                        <p class="text-xs text-gray-500">They see this text with a "Sign up" button, but only while the Welcome Offer above is ON. Use <code>{percent}</code> where the discount % should appear.</p>
+                        <input type="text" id="strip-guest-text" maxlength="100" oninput="updateStripPreview()" class="border p-2 rounded w-full text-sm" placeholder="Get {percent}% OFF your first order">
+                        <div id="strip-guest-preview" style="background:#0054a6;color:#fff;border-radius:6px;padding:8px 12px;font-size:13px;text-align:center;min-height:34px;"></div>
+                    </div>
+                    <div class="border rounded-lg p-4 space-y-2">
+                        <label class="flex items-center gap-3"><input type="checkbox" id="strip-member-enabled" class="w-5 h-5"> <span class="font-semibold">2. Logged-in customers: show this message</span></label>
+                        <p class="text-xs text-gray-500">Logged-in customers never see the sign-up offer. If this is OFF they see no message in the strip.</p>
+                        <input type="text" id="strip-member-text" maxlength="160" oninput="updateStripPreview()" class="border p-2 rounded w-full text-sm" placeholder="Example: Free delivery on orders above ₹499 this week!">
+                        <div class="grid sm:grid-cols-2 gap-3">
+                            <input type="text" id="strip-member-link-text" maxlength="40" oninput="updateStripPreview()" class="border p-2 rounded w-full text-sm" placeholder="Link text (optional), e.g. Shop now">
+                            <input type="text" id="strip-member-link-url" maxlength="300" class="border p-2 rounded w-full text-sm" placeholder="Link (optional): plp.html or https://...">
+                        </div>
+                        <div id="strip-member-preview" style="background:#0054a6;color:#fff;border-radius:6px;padding:8px 12px;font-size:13px;text-align:center;min-height:34px;"></div>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <button onclick="saveStrip()" class="bg-green-600 text-white px-5 py-2 rounded font-semibold text-sm hover:bg-green-700">Save strip messages</button>
+                        <span id="strip-status" class="text-sm text-gray-600"></span>
+                    </div>
+                </div>
+                <div class="bg-white p-6 rounded-xl shadow space-y-4">
                     <div class="flex items-center justify-between"><h3 class="text-lg font-bold text-gray-800">Results</h3><button onclick="loadOfferStats()" class="text-xs bg-gray-100 border px-3 py-1.5 rounded font-semibold">Refresh</button></div>
                     <div id="offer-stats" class="grid grid-cols-2 md:grid-cols-3 gap-4 text-sm text-gray-500">Loading...</div>
                 </div>
@@ -781,7 +805,48 @@
                 document.getElementById('offer-percent').value = d.percent || 10;
                 document.getElementById('offer-expiry').value = d.expiryDays === undefined ? 30 : d.expiryDays;
                 document.getElementById('offer-min').value = d.minOrder || 0;
+                document.getElementById('strip-guest-text').value = d.guestText || "";
+                document.getElementById('strip-member-enabled').checked = d.memberEnabled === true;
+                document.getElementById('strip-member-text').value = d.memberText || "";
+                document.getElementById('strip-member-link-text').value = d.memberLinkText || "";
+                document.getElementById('strip-member-link-url').value = d.memberLinkUrl || "";
+                updateStripPreview();
             } catch (err) { document.getElementById('offer-status').innerText = "Could not load: " + err.message; }
+        }
+
+        function updateStripPreview() {
+            const pct = document.getElementById('offer-percent').value || 10;
+            const guest = (document.getElementById('strip-guest-text').value.trim() || "Get {percent}% OFF your first order").split("{percent}").join(pct);
+            document.getElementById('strip-guest-preview').innerHTML = "🎁 " + esc(guest) + " <u>Sign up</u>";
+            const text = document.getElementById('strip-member-text').value.trim();
+            const link = document.getElementById('strip-member-link-text').value.trim();
+            document.getElementById('strip-member-preview').innerHTML = text
+                ? esc(text) + (link ? ' <b style="color:#ffcb05;text-decoration:underline;margin-left:6px;">' + esc(link) + '</b>' : '')
+                : '<span style="opacity:.6">(no message)</span>';
+        }
+
+        async function saveStrip() {
+            const status = document.getElementById('strip-status');
+            const guestText = document.getElementById('strip-guest-text').value.trim();
+            const memberEnabled = document.getElementById('strip-member-enabled').checked;
+            const memberText = document.getElementById('strip-member-text').value.trim();
+            const memberLinkText = document.getElementById('strip-member-link-text').value.trim();
+            const memberLinkUrl = document.getElementById('strip-member-link-url').value.trim();
+            if (memberEnabled && !memberText) { alert("Please write the message for logged-in customers, or switch it off."); return; }
+            if (memberLinkUrl && !(/^https:\/\/[^\s"'<>]+$/i.test(memberLinkUrl) || (/^[A-Za-z0-9_\-.\/#?=&%]+$/.test(memberLinkUrl) && memberLinkUrl.indexOf("//") !== 0))) {
+                alert("The link must start with https:// or be a page name like plp.html"); return;
+            }
+            if (memberLinkUrl && !memberLinkText) { alert("Please write the link text too."); return; }
+            if (guestText && guestText.indexOf("{percent}") === -1 && !confirm("The text has no {percent}, so the discount % will not show in it. Save anyway?")) return;
+            try {
+                await db.collection("settings").doc("offer").set({
+                    guestText: guestText, memberEnabled: memberEnabled, memberText: memberText,
+                    memberLinkText: memberLinkText, memberLinkUrl: memberLinkUrl,
+                    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                }, { merge: true });
+                status.innerText = "Saved ✓";
+                setTimeout(() => { status.innerText = ""; }, 3000);
+            } catch (err) { alert("Could not save: " + err.message); }
         }
 
         async function saveOffer() {
