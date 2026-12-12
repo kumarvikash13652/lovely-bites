@@ -249,6 +249,12 @@ async function downloadOrderPdfInvoice(orderId) {
         ? `<p style="margin:3px 0;"><strong>Customer GSTIN:</strong> ${escapeInvoiceText(order.customerGstin)}</p>`
         : "";
 
+    const discountNum = invRound2(order.discountAmount || 0);
+    const couponLineHtml = discountNum > 0
+        ? `<div class="summary-line"><span>Coupon ${escapeInvoiceText(order.couponCode || "")} (${escapeInvoiceText(order.couponPercent || "")}% OFF):</span><span>-₹${discountNum.toFixed(2)}</span></div>
+      <div style="font-size:11px;color:#777;margin-bottom:6px;">Item amounts above are after this discount.</div>`
+        : "";
+
     const invoiceWin = window.open("", "_blank");
     if (!invoiceWin) {
         alert("Popup block hai. PDF invoice ke liye browser mein popup allow karein.");
@@ -334,6 +340,7 @@ async function downloadOrderPdfInvoice(orderId) {
     </table>
 
     <div class="summary-box">
+      ${couponLineHtml}
       <div class="summary-line"><span>Taxable Amount:</span><span>₹${finalTaxableAmount.toFixed(2)}</span></div>
       <div class="summary-line"><span>CGST:</span><span>₹${finalCgstAmount.toFixed(2)}</span></div>
       <div class="summary-line"><span>SGST:</span><span>₹${finalSgstAmount.toFixed(2)}</span></div>

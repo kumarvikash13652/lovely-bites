@@ -182,6 +182,11 @@ ${isUrl ? `<a href="${trackingVal}" target="_blank" style="color: var(--brand-bl
 `;
 }
 
+const discountAmountNum = Number(order.discountAmount || 0);
+const discountHTML = discountAmountNum > 0
+? `<p style="margin:0 0 10px;font-size:0.9rem;color:#1a7f37;"><strong>Coupon ${esc(order.couponCode || '')}</strong> (${esc(order.couponPercent || '')}% OFF): -₹${discountAmountNum.toFixed(2)} <span style="color:#777;">(items total ₹${Number(order.subtotalAmount || (totalAmountNum + discountAmountNum)).toFixed(2)})</span></p>`
+: '';
+
 ordersHTML += `
 <div class="order-card">
 <div class="order-header">
@@ -198,6 +203,7 @@ ${trackingHTML}
 <div class="orders-items-list" style="margin: 15px 0; background: #fafafa; padding: 10px 15px; border-radius: 8px;">
 ${itemsHTML}
 </div>
+${discountHTML}
 </div>
 <div class="order-footer">
 <div>

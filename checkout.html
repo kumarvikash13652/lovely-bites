@@ -43,6 +43,21 @@
         .place-order-btn:disabled { opacity: 0.6; cursor: not-allowed; }
             .policy-note { font-size: 0.8rem; color: #666; margin: 18px 0 0; line-height: 1.5; }
         .policy-note a { color: var(--brand-blue); font-weight: 700; }
+        .consent-line { display: flex; gap: 8px; align-items: flex-start; font-size: 0.85rem; color: #555; margin: 14px 0 0; cursor: pointer; }
+        .consent-line input { margin-top: 3px; }
+        .coupon-box { background: #fffaf0; border: 1px dashed #f0b44c; border-radius: 12px; padding: 12px 14px; margin: 16px 0 6px; }
+        .coupon-label { font-weight: 700; font-size: 0.9rem; display: block; margin-bottom: 8px; }
+        .coupon-row { display: flex; gap: 8px; }
+        .coupon-row input { flex: 1; min-width: 0; padding: 11px 12px; border: 1.5px solid #ddd; border-radius: 8px; font-size: 1rem; text-transform: uppercase; letter-spacing: 1px; font-family: inherit; }
+        .coupon-row input:focus { outline: none; border-color: var(--brand-red); }
+        .coupon-row button { background: var(--text-dark); color: #fff; border: 0; border-radius: 8px; padding: 0 18px; font-weight: 700; cursor: pointer; font-family: inherit; }
+        .coupon-row button:disabled { opacity: .6; cursor: not-allowed; }
+        .coupon-msg { margin: 8px 0 0; font-size: 0.85rem; min-height: 1.1em; }
+        .coupon-msg.ok { color: #1a7f37; font-weight: 700; }
+        .coupon-msg.err { color: #b7171c; font-weight: 700; }
+        .coupon-suggest { margin-top: 8px; background: #fff; border: 1px solid #f0b44c; color: var(--text-dark); border-radius: 20px; padding: 7px 14px; font-weight: 700; font-size: 0.85rem; cursor: pointer; font-family: inherit; }
+        .summary-line { display: flex; justify-content: space-between; margin-top: 10px; color: #555; }
+        .summary-discount { color: #1a7f37; font-weight: 700; }
     </style>
 </head>
 <body>
@@ -70,6 +85,7 @@
             <h2 style="margin-top: 30px;">Payment Method</h2>
             <div class="payment-card">🔒 100% Secure Online Payment via Cashfree</div>
 
+            <label class="consent-line"><input type="checkbox" id="marketing-consent"><span>Send me offers and updates by email (optional)</span></label>
             <p class="policy-note">By paying you agree to our <a href="policies.html#terms" target="_blank" rel="noopener">Terms &amp; Conditions</a> and <a href="policies.html#no-return" target="_blank" rel="noopener">No Return &amp; No Refund Policy</a>. This is a no-return purchase (damaged or wrong items are covered, see policy).</p>
             <button type="submit" id="place-order-btn" class="place-order-btn">Proceed to Pay Securely</button>
         </form>
@@ -78,6 +94,17 @@
     <div class="checkout-box">
         <h2>Order Summary</h2>
         <div id="checkout-items-list"><p>Loading cart items...</p></div>
+        <div class="coupon-box" id="coupon-box">
+            <label for="coupon-input" class="coupon-label">Have a discount code?</label>
+            <div class="coupon-row">
+                <input type="text" id="coupon-input" placeholder="LB-AB12CD" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false">
+                <button type="button" id="coupon-apply-btn">Apply</button>
+            </div>
+            <p id="coupon-msg" class="coupon-msg" role="status"></p>
+            <button type="button" id="coupon-suggest" class="coupon-suggest" hidden></button>
+        </div>
+        <div class="summary-line"><span>Subtotal</span><span id="summary-subtotal">₹0</span></div>
+        <div class="summary-line summary-discount" id="summary-discount-row" hidden><span>Discount <span id="summary-discount-code"></span></span><span id="summary-discount">-₹0</span></div>
         <div class="summary-total"><span>Total Amount:</span><span id="summary-grand-total">₹0</span></div>
     </div>
 </main>
@@ -100,11 +127,99 @@ let currentUser = null;
     let cartItemsArray = [];
     let grandTotalAmount = 0;
     const cashfree = Cashfree({ mode: "production" });
+    let cartSubtotal = 0;
+    let appliedCoupon = null; // { code, percent, minOrder }
+
+    function round2(n) { return Math.round((Number(n) + Number.EPSILON) * 100) / 100; }
+    function money(n) { return "₹" + round2(n).toFixed(2).replace(/\.00$/, ""); }
+
+    // Shows subtotal, discount and total. The server works out the real amount again when you pay.
+    function renderTotals() {
+        let discount = 0;
+        const msg = document.getElementById('coupon-msg');
+        if (appliedCoupon && cartSubtotal > 0) {
+            if (cartSubtotal < appliedCoupon.minOrder) {
+                msg.className = 'coupon-msg err';
+                msg.innerText = "Add " + money(appliedCoupon.minOrder - cartSubtotal) + " more to use this code.";
+            } else {
+                discount = round2(cartSubtotal * appliedCoupon.percent / 100);
+                msg.className = 'coupon-msg ok';
+                msg.innerText = "✅ " + appliedCoupon.percent + "% OFF applied";
+            }
+        }
+        document.getElementById('summary-subtotal').innerText = money(cartSubtotal);
+        const row = document.getElementById('summary-discount-row');
+        row.hidden = !(discount > 0);
+        document.getElementById('summary-discount-code').innerText = appliedCoupon ? "(" + appliedCoupon.code + ")" : "";
+        document.getElementById('summary-discount').innerText = "-" + money(discount);
+        grandTotalAmount = round2(cartSubtotal - discount);
+        document.getElementById('summary-grand-total').innerText = money(grandTotalAmount);
+    }
+
+    function setCouponMsg(text, ok) {
+        const msg = document.getElementById('coupon-msg');
+        msg.innerText = text;
+        msg.className = 'coupon-msg ' + (ok ? 'ok' : 'err');
+    }
+
+    async function applyCoupon(codeFromSuggestion) {
+        const input = document.getElementById('coupon-input');
+        const btn = document.getElementById('coupon-apply-btn');
+        const code = (codeFromSuggestion || input.value).trim();
+        if (!currentUser) { setCouponMsg("Please login first to use a code.", false); return; }
+        if (!code) { setCouponMsg("Please type your code.", false); return; }
+        if (cartSubtotal <= 0) { setCouponMsg("Your cart is empty.", false); return; }
+        btn.disabled = true;
+        const r = await callFunction("validateCoupon", { code: code });
+        btn.disabled = false;
+        if (r.ok && r.data && r.data.success) {
+            appliedCoupon = { code: r.data.code, percent: r.data.percent, minOrder: r.data.minOrder || 0 };
+            input.value = r.data.code;
+            input.disabled = true;
+            btn.innerText = "Remove";
+            document.getElementById('coupon-suggest').hidden = true;
+        } else {
+            appliedCoupon = null;
+            setCouponMsg((r.data && r.data.message) || "This code could not be applied.", false);
+        }
+        renderTotals();
+    }
+
+    function removeCoupon() {
+        appliedCoupon = null;
+        const input = document.getElementById('coupon-input');
+        input.disabled = false;
+        input.value = "";
+        document.getElementById('coupon-apply-btn').innerText = "Apply";
+        document.getElementById('coupon-msg').innerText = "";
+        renderTotals();
+    }
+
+    async function loadCouponSuggestion() {
+        try {
+            const r = await callFunction("validateCoupon", { code: "" });
+            const s = r.data && r.data.suggestion;
+            if (s && !appliedCoupon) {
+                const b = document.getElementById('coupon-suggest');
+                b.innerText = "🎁 Use your welcome code " + s.code + " (" + s.percent + "% OFF)";
+                b.onclick = () => applyCoupon(s.code);
+                b.hidden = false;
+            }
+        } catch (e) { /* no suggestion */ }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        document.getElementById('coupon-apply-btn').addEventListener('click', () => { appliedCoupon ? removeCoupon() : applyCoupon(); });
+        document.getElementById('coupon-input').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') { e.preventDefault(); if (!appliedCoupon) applyCoupon(); }
+        });
+    });
 
     firebase.auth().onAuthStateChanged((user) => {
         currentUser = user;
         if (user) {
             loadCartSummary(user.uid);
+            loadCouponSuggestion();
         } else {
             document.getElementById('checkout-items-list').innerHTML = "<p style='color:red;'>Pehle login karein checkout karne ke liye.</p>";
         }
@@ -130,8 +245,8 @@ let currentUser = null;
 
             if (snapshot.empty) {
                 itemsContainer.innerHTML = "<p>Aapka cart khaali hai!</p>";
-                totalSpan.innerText = "₹0";
-                grandTotalAmount = 0;
+                cartSubtotal = 0;
+                renderTotals();
                 return;
             }
 
@@ -162,7 +277,8 @@ let currentUser = null;
             });
 
             itemsContainer.innerHTML = htmlContent;
-            totalSpan.innerText = `₹${totalAmt}`;
+            cartSubtotal = totalAmt;
+            renderTotals();
             grandTotalAmount = totalAmt;
         });
     }
@@ -217,7 +333,9 @@ let currentUser = null;
             const created = await callFunction("createCashfreeSession", {
                 customerName: name,
                 customerPhone: phone,
-                shippingAddress: address
+                shippingAddress: address,
+                couponCode: appliedCoupon ? appliedCoupon.code : "",
+                marketingConsent: document.getElementById('marketing-consent').checked
             });
             const result = created.data || {};
             const sessionId = String(result.payment_session_id || "").trim();

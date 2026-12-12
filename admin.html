@@ -28,6 +28,9 @@
                 <nav class="space-y-2">
                     <button onclick="switchTab('orders')" id="nav-orders" class="w-full text-left px-4 py-3 rounded bg-red-600 font-semibold transition">📦 Orders Management</button>
                     <button onclick="switchTab('products')" id="nav-products" class="w-full text-left px-4 py-3 rounded hover:bg-gray-800 font-semibold transition">🛍️ Products & Inventory</button>
+                    <button onclick="switchTab('offers')" id="nav-offers" class="w-full text-left px-4 py-3 rounded hover:bg-gray-800 font-semibold transition">🎁 Welcome Offer</button>
+                    <button onclick="switchTab('reports')" id="nav-reports" class="w-full text-left px-4 py-3 rounded hover:bg-gray-800 font-semibold transition">📊 Reports & Customers</button>
+                    <button onclick="switchTab('email')" id="nav-email" class="w-full text-left px-4 py-3 rounded hover:bg-gray-800 font-semibold transition">✉️ Bulk Email</button>
                 </nav>
             </div>
             <div class="p-6 border-t border-gray-800">
@@ -47,11 +50,19 @@
                     </div>
                 </div>
 
+                <div class="bg-white rounded-xl shadow p-4 flex flex-wrap items-center gap-3">
+                    <label class="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" id="orders-select-all" onchange="toggleSelectAllOrders(this.checked)"> Select all shown</label>
+                    <button onclick="selectUnpaidOrders()" class="text-xs bg-gray-100 border px-3 py-1.5 rounded font-semibold hover:bg-gray-200">Select unpaid orders</button>
+                    <span id="orders-selected-count" class="text-sm text-gray-600">0 selected</span>
+                    <button onclick="deleteSelectedOrders()" id="orders-delete-btn" class="ml-auto bg-red-600 text-white px-4 py-2 rounded text-sm font-semibold hover:bg-red-700 disabled:opacity-40" disabled>🗑 Delete selected</button>
+                </div>
+
                 <div class="bg-white rounded-xl shadow overflow-hidden">
                     <div class="overflow-x-auto">
                         <table class="w-full border-collapse text-left text-sm">
                             <thead class="bg-gray-100 text-gray-700 uppercase text-xs tracking-wider">
                                 <tr>
+                                    <th class="p-4 w-10"></th>
                                     <th class="p-4">Order ID & Date</th>
                                     <th class="p-4">Customer Info</th>
                                     <th class="p-4">Payment Info</th>
@@ -121,6 +132,124 @@
                 </div>
             </section>
 
+
+            <!-- WELCOME OFFER TAB -->
+            <section id="tab-offers" class="hidden space-y-6">
+                <div>
+                    <h2 class="text-2xl font-bold text-gray-800">Welcome Offer</h2>
+                    <p class="text-sm text-gray-500">Visitors enter their email and receive a one-time discount code. It only works with the same Google email at checkout, and each email can get one code.</p>
+                </div>
+                <div class="bg-white p-6 rounded-xl shadow space-y-4">
+                    <h3 class="text-lg font-bold text-gray-800">Offer settings</h3>
+                    <label class="flex items-center gap-3"><input type="checkbox" id="offer-enabled" class="w-5 h-5"> <span class="font-semibold">Offer is ON (shows the sign-up on the top strip and footer of every page)</span></label>
+                    <div class="grid sm:grid-cols-3 gap-4">
+                        <div>
+                            <label class="text-xs uppercase text-gray-500 font-semibold block mb-1">Discount %</label>
+                            <div class="flex gap-2">
+                                <input type="number" id="offer-percent" min="1" max="50" step="1" class="border p-2 rounded w-24 text-sm">
+                                <button onclick="setOfferPercent(5)" class="bg-gray-100 border px-3 rounded text-sm font-semibold">5%</button>
+                                <button onclick="setOfferPercent(10)" class="bg-gray-100 border px-3 rounded text-sm font-semibold">10%</button>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="text-xs uppercase text-gray-500 font-semibold block mb-1">Code valid for (days)</label>
+                            <input type="number" id="offer-expiry" min="0" max="365" step="1" class="border p-2 rounded w-full text-sm">
+                            <p class="text-xs text-gray-500 mt-1">0 = never expires</p>
+                        </div>
+                        <div>
+                            <label class="text-xs uppercase text-gray-500 font-semibold block mb-1">Minimum order (₹)</label>
+                            <input type="number" id="offer-min" min="0" step="1" class="border p-2 rounded w-full text-sm">
+                            <p class="text-xs text-gray-500 mt-1">0 = no minimum</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <button onclick="saveOffer()" class="bg-green-600 text-white px-5 py-2 rounded font-semibold text-sm hover:bg-green-700">Save offer</button>
+                        <span id="offer-status" class="text-sm text-gray-600"></span>
+                    </div>
+                    <p class="text-xs text-gray-500">Codes that were already e-mailed keep the % and expiry they were issued with. A new % applies to new sign-ups only.</p>
+                </div>
+                <div class="bg-white p-6 rounded-xl shadow space-y-4">
+                    <div class="flex items-center justify-between"><h3 class="text-lg font-bold text-gray-800">Results</h3><button onclick="loadOfferStats()" class="text-xs bg-gray-100 border px-3 py-1.5 rounded font-semibold">Refresh</button></div>
+                    <div id="offer-stats" class="grid grid-cols-2 md:grid-cols-3 gap-4 text-sm text-gray-500">Loading...</div>
+                </div>
+            </section>
+
+            <!-- REPORTS TAB -->
+            <section id="tab-reports" class="hidden space-y-6">
+                <div>
+                    <h2 class="text-2xl font-bold text-gray-800">Reports & Customer Data</h2>
+                    <p class="text-sm text-gray-500">Download CSV files. They open in Excel and Google Sheets.</p>
+                </div>
+                <div class="bg-white p-6 rounded-xl shadow space-y-4">
+                    <h3 class="text-lg font-bold text-gray-800">Orders & Sales</h3>
+                    <div class="flex flex-wrap items-end gap-4">
+                        <div><label class="text-xs uppercase text-gray-500 font-semibold block mb-1">From</label><input type="date" id="rep-from" class="border p-2 rounded text-sm"></div>
+                        <div><label class="text-xs uppercase text-gray-500 font-semibold block mb-1">To</label><input type="date" id="rep-to" class="border p-2 rounded text-sm"></div>
+                        <div class="flex gap-2">
+                            <button onclick="setReportRange(7)" class="bg-gray-100 border px-3 py-2 rounded text-xs font-semibold">Last 7 days</button>
+                            <button onclick="setReportRange(30)" class="bg-gray-100 border px-3 py-2 rounded text-xs font-semibold">Last 30 days</button>
+                            <button onclick="setReportRange(0)" class="bg-gray-100 border px-3 py-2 rounded text-xs font-semibold">This month</button>
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap gap-3">
+                        <button onclick="downloadOrdersReport()" class="bg-indigo-600 text-white px-4 py-2 rounded font-semibold text-sm hover:bg-indigo-700">⬇ Orders report (one row per order)</button>
+                        <button onclick="downloadSalesByProduct()" class="bg-indigo-600 text-white px-4 py-2 rounded font-semibold text-sm hover:bg-indigo-700">⬇ Sales by product</button>
+                        <button onclick="downloadSalesByDay()" class="bg-indigo-600 text-white px-4 py-2 rounded font-semibold text-sm hover:bg-indigo-700">⬇ Sales by day</button>
+                    </div>
+                    <p class="text-xs text-gray-500">Sales reports count only paid orders that are not Cancelled. Net sales = amount paid, after any coupon. Up to 5,000 orders per download.</p>
+                    <p id="rep-status" class="text-xs text-gray-600"></p>
+                </div>
+                <div class="bg-white p-6 rounded-xl shadow space-y-3">
+                    <h3 class="text-lg font-bold text-gray-800">Customer data</h3>
+                    <p class="text-sm text-gray-600">Email, name, mobile, last address, orders, total spend, offer code status and e-mail consent. It includes people who logged in, people who ordered, and offer sign-ups.</p>
+                    <button onclick="downloadCustomers()" class="bg-indigo-600 text-white px-4 py-2 rounded font-semibold text-sm hover:bg-indigo-700">⬇ Download customers (CSV)</button>
+                    <p class="text-xs text-red-600">This file has personal data. Keep it safe and do not share it.</p>
+                    <p id="cust-status" class="text-xs text-gray-600"></p>
+                </div>
+            </section>
+
+            <!-- BULK EMAIL TAB -->
+            <section id="tab-email" class="hidden space-y-6">
+                <div>
+                    <h2 class="text-2xl font-bold text-gray-800">Bulk Email</h2>
+                    <p class="text-sm text-gray-500">Send an offer or update. Only people who agreed to receive e-mails are included, and everyone gets an unsubscribe link.</p>
+                </div>
+                <div class="bg-white p-6 rounded-xl shadow space-y-4">
+                    <div>
+                        <label class="text-xs uppercase text-gray-500 font-semibold block mb-1">Send to</label>
+                        <select id="mail-audience" class="border p-2 rounded w-full text-sm"></select>
+                        <p id="mail-limit-info" class="text-xs text-gray-500 mt-1"></p>
+                    </div>
+                    <div><label class="text-xs uppercase text-gray-500 font-semibold block mb-1">Subject</label><input type="text" id="mail-subject" maxlength="150" class="border p-2 rounded w-full text-sm" placeholder="Example: A little thank-you from Lovely Bites"></div>
+                    <div>
+                        <label class="text-xs uppercase text-gray-500 font-semibold block mb-1">Message</label>
+                        <textarea id="mail-body" rows="9" class="border p-2 rounded w-full text-sm" placeholder="Hi {{name}},&#10;&#10;Write your message here. Leave a blank line between paragraphs."></textarea>
+                        <p class="text-xs text-gray-500 mt-1">You can use <code>{{name}}</code> (first name, or "there") and <code>{{code}}</code> (their welcome code, for the "not used yet" group).</p>
+                    </div>
+                    <div class="grid sm:grid-cols-2 gap-4">
+                        <div><label class="text-xs uppercase text-gray-500 font-semibold block mb-1">Button text (optional)</label><input type="text" id="mail-cta-text" maxlength="40" class="border p-2 rounded w-full text-sm" placeholder="Shop Now"></div>
+                        <div><label class="text-xs uppercase text-gray-500 font-semibold block mb-1">Button link (optional, https://)</label><input type="text" id="mail-cta-url" class="border p-2 rounded w-full text-sm" placeholder="https://lovelybites.online/plp.html"></div>
+                    </div>
+                    <div class="flex flex-wrap gap-3">
+                        <button onclick="sendTestEmail()" class="bg-gray-700 text-white px-4 py-2 rounded font-semibold text-sm hover:bg-gray-800">Send test to me</button>
+                        <button onclick="sendBulkEmail()" id="mail-send-btn" class="bg-red-600 text-white px-5 py-2 rounded font-semibold text-sm hover:bg-red-700 disabled:opacity-50">Send to this group</button>
+                    </div>
+                    <p id="mail-status" class="text-sm text-gray-700"></p>
+                </div>
+                <div class="bg-white p-6 rounded-xl shadow space-y-3">
+                    <h3 class="text-lg font-bold text-gray-800">Daily sending limit</h3>
+                    <div class="flex items-center gap-3">
+                        <input type="number" id="mail-cap" min="1" max="5000" class="border p-2 rounded w-28 text-sm">
+                        <button onclick="saveMailCap()" class="bg-green-600 text-white px-4 py-2 rounded font-semibold text-sm hover:bg-green-700">Save limit</button>
+                    </div>
+                    <p class="text-xs text-gray-500">Set this to what your e-mail provider allows per day. Each campaign can have at most 500 people.</p>
+                </div>
+                <div class="bg-white p-6 rounded-xl shadow space-y-3">
+                    <h3 class="text-lg font-bold text-gray-800">Recent campaigns</h3>
+                    <div id="mail-history" class="text-sm text-gray-600">Loading...</div>
+                </div>
+            </section>
+
         </main>
     </div>
 
@@ -178,27 +307,14 @@
             }
         }
 
-        function switchTab(tab) {
-            if(tab === 'orders') {
-                document.getElementById('tab-orders').classList.remove('hidden');
-                document.getElementById('tab-products').classList.add('hidden');
-                document.getElementById('nav-orders').classList.add('bg-red-600');
-                document.getElementById('nav-products').classList.remove('bg-red-600');
-            } else {
-                document.getElementById('tab-orders').classList.add('hidden');
-                document.getElementById('tab-products').classList.remove('hidden');
-                document.getElementById('nav-products').classList.add('bg-red-600');
-                document.getElementById('nav-orders').classList.remove('bg-red-600');
-            }
-        }
-
-        // Load Orders with Full Details
+// Load Orders with Full Details
         function loadOrders() {
             const tbody = document.getElementById('admin-orders-body');
             db.collection("orders").orderBy("createdAt", "desc").onSnapshot(snapshot => {
                 tbody.innerHTML = "";
+                shownOrders = [];
                 if(snapshot.empty) {
-                    tbody.innerHTML = `<tr><td colspan="4" class="p-6 text-center text-gray-500">No orders found.</td></tr>`;
+                    tbody.innerHTML = `<tr><td colspan="5" class="p-6 text-center text-gray-500">No orders found.</td></tr>`;
                     return;
                 }
                 snapshot.forEach(doc => {
@@ -222,6 +338,11 @@
                         statusBadgeClass = 'bg-blue-100 text-blue-700';
                     }
 
+                    const isUnpaid = (payStatus === 'PENDING' || payStatus === 'FAILED' || payStatus === 'UNPAID');
+                    shownOrders.push({ id: doc.id, unpaid: isUnpaid, hasInvoice: !!order.zohoInvoiceId });
+                    const couponHtml = order.couponCode
+                        ? `<div class="text-xs text-green-700 mt-1">Coupon ${esc(order.couponCode)}: -₹${esc(order.discountAmount || 0)}${order.couponConflict ? ' <b class="text-red-600">⚠ code used twice - check</b>' : ''}</div>`
+                        : '';
                     const customerName = esc(order.customerName || order.name || 'N/A');
                     const customerPhone = esc(order.customerPhone || order.phone || 'N/A');
                     const customerAddress = esc(order.shippingAddress || order.address || 'N/A');
@@ -230,7 +351,8 @@
                     const trackingVal = esc(order.trackingInfo || order.tracking || '');
 
                     tbody.innerHTML += `
-                        <tr class="hover:bg-gray-50 ${(payStatus === 'PENDING' || payStatus === 'FAILED' || payStatus === 'UNPAID') ? 'opacity-50' : ''}">
+                        <tr class="hover:bg-gray-50 ${isUnpaid ? 'opacity-50' : ''}">
+                            <td class="p-4 align-top"><input type="checkbox" class="order-check" data-id="${doc.id}" onchange="toggleOrderSelect('${doc.id}', this.checked)" ${selectedOrders.has(doc.id) ? 'checked' : ''}></td>
                             <td class="p-4 align-top">
                                 <span class="font-bold text-gray-900">${esc(order.orderId || order.orderNumber || '#' + doc.id)}</span>${(order.stockShortfall && order.stockShortfall.length) ? '<div class="text-xs font-bold text-red-600 mt-1">⚠ Stock short: ' + esc(order.stockShortfall.join(', ')) + ' (refund / contact customer)</div>' : ''}
                                 <div class="text-xs text-gray-500 mt-1">${dateStr}</div>
@@ -241,7 +363,7 @@
                                 <div class="text-xs text-gray-500 mt-1 max-w-xs">📍 ${customerAddress}</div>
                             </td>
                             <td class="p-4 align-top">
-                                <div class="font-bold text-gray-800">₹${orderTotal}</div>
+                                <div class="font-bold text-gray-800">₹${orderTotal}</div>${couponHtml}
                                 <div class="text-xs text-gray-600">Mode: <span class="uppercase font-semibold">${payMode}</span></div>
                                 <div class="text-xs mt-1">
                                     <span class="px-2 py-0.5 rounded text-[10px] font-bold ${statusBadgeClass}">
@@ -271,9 +393,10 @@
                             </td>
                         </tr>`;
                 });
+                updateSelectionUI();
             }, (error) => {
                 console.error("Error loading orders:", error);
-                tbody.innerHTML = `<tr><td colspan="4" class="p-6 text-center text-red-500">Error loading orders: ${error.message}</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="5" class="p-6 text-center text-red-500">Error loading orders: ${error.message}</td></tr>`;
             });
         }
 
@@ -564,6 +687,330 @@
                 statusText.innerText = "Sync failed.";
                 alert("Error: " + error.message);
             }
+        }
+
+        const FUNCTIONS_BASE = "https://us-central1-lovelybites-e4d35.cloudfunctions.net";
+        const TABS = ['orders', 'products', 'offers', 'reports', 'email'];
+        let shownOrders = [];
+        const selectedOrders = new Set();
+
+        function switchTab(tab) {
+            TABS.forEach(t => {
+                document.getElementById('tab-' + t).classList.toggle('hidden', t !== tab);
+                const nav = document.getElementById('nav-' + t);
+                nav.classList.toggle('bg-red-600', t === tab);
+                nav.classList.toggle('hover:bg-gray-800', t !== tab);
+            });
+            if (tab === 'offers') { loadOffer(); loadOfferStats(); }
+            if (tab === 'email') loadEmailTab();
+            if (tab === 'reports') initReportDates();
+        }
+
+        // Calls the secure server tool (only admins listed in the "admins" collection are allowed in)
+        async function adminCall(action, payload) {
+            const user = firebase.auth().currentUser;
+            if (!user) throw new Error("Please login again.");
+            const token = await user.getIdToken();
+            const resp = await fetch(FUNCTIONS_BASE + "/adminTool", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token },
+                body: JSON.stringify(Object.assign({ action: action }, payload || {}))
+            });
+            let data = {};
+            try { data = await resp.json(); } catch (_) {}
+            if (!resp.ok || !data.success) throw new Error(data.message || ("Request failed (" + resp.status + ")"));
+            return data;
+        }
+
+        /* ---------------- bulk delete orders ---------------- */
+        function updateSelectionUI() {
+            const n = selectedOrders.size;
+            document.getElementById('orders-selected-count').innerText = n + " selected";
+            document.getElementById('orders-delete-btn').disabled = n === 0;
+            const all = document.getElementById('orders-select-all');
+            all.checked = shownOrders.length > 0 && shownOrders.every(o => selectedOrders.has(o.id));
+        }
+        function toggleOrderSelect(id, on) {
+            if (on) selectedOrders.add(id); else selectedOrders.delete(id);
+            updateSelectionUI();
+        }
+        function toggleSelectAllOrders(on) {
+            shownOrders.forEach(o => { if (on) selectedOrders.add(o.id); else selectedOrders.delete(o.id); });
+            document.querySelectorAll('.order-check').forEach(c => { c.checked = on; });
+            updateSelectionUI();
+        }
+        function selectUnpaidOrders() {
+            selectedOrders.clear();
+            shownOrders.filter(o => o.unpaid).forEach(o => selectedOrders.add(o.id));
+            document.querySelectorAll('.order-check').forEach(c => { c.checked = selectedOrders.has(c.dataset.id); });
+            updateSelectionUI();
+            if (selectedOrders.size === 0) alert("There are no unpaid orders.");
+        }
+        async function deleteSelectedOrders() {
+            const ids = Array.from(selectedOrders);
+            if (ids.length === 0) return;
+            const withInvoice = shownOrders.filter(o => selectedOrders.has(o.id) && o.hasInvoice).length;
+            let msg = "You are about to delete " + ids.length + " order(s).\n\n";
+            if (withInvoice > 0) msg += "WARNING: " + withInvoice + " of them already have a Zoho invoice. Deleting here does NOT cancel or delete the invoice in Zoho Books.\n\n";
+            msg += "Stock is NOT added back, and customers will no longer see these orders. A safe copy of each order is kept on the server.\n\nType DELETE to confirm:";
+            if (prompt(msg) !== "DELETE") return;
+            const btn = document.getElementById('orders-delete-btn');
+            btn.disabled = true;
+            try {
+                let deleted = 0;
+                for (let i = 0; i < ids.length; i += 200) {
+                    const r = await adminCall('deleteOrders', { orderIds: ids.slice(i, i + 200), confirm: "DELETE" });
+                    deleted += r.deleted;
+                }
+                ids.forEach(id => selectedOrders.delete(id));
+                alert(deleted + " order(s) deleted.");
+            } catch (err) {
+                alert("Could not delete: " + err.message);
+            }
+            updateSelectionUI();
+        }
+
+        /* ---------------- welcome offer ---------------- */
+        function setOfferPercent(n) { document.getElementById('offer-percent').value = n; }
+
+        async function loadOffer() {
+            try {
+                const snap = await db.collection("settings").doc("offer").get();
+                const d = snap.exists ? snap.data() : {};
+                document.getElementById('offer-enabled').checked = d.enabled === true;
+                document.getElementById('offer-percent').value = d.percent || 10;
+                document.getElementById('offer-expiry').value = d.expiryDays === undefined ? 30 : d.expiryDays;
+                document.getElementById('offer-min').value = d.minOrder || 0;
+            } catch (err) { document.getElementById('offer-status').innerText = "Could not load: " + err.message; }
+        }
+
+        async function saveOffer() {
+            const status = document.getElementById('offer-status');
+            const percent = parseFloat(document.getElementById('offer-percent').value);
+            const expiryDays = parseInt(document.getElementById('offer-expiry').value, 10);
+            const minOrder = parseFloat(document.getElementById('offer-min').value) || 0;
+            if (isNaN(percent) || percent < 1 || percent > 50) { alert("Discount must be between 1 and 50 %."); return; }
+            if (isNaN(expiryDays) || expiryDays < 0 || expiryDays > 365) { alert("Validity must be between 0 and 365 days."); return; }
+            if (minOrder < 0) { alert("Minimum order cannot be negative."); return; }
+            try {
+                await db.collection("settings").doc("offer").set({
+                    enabled: document.getElementById('offer-enabled').checked,
+                    percent: percent, expiryDays: expiryDays, minOrder: minOrder,
+                    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                }, { merge: true });
+                status.innerText = "Saved ✓";
+                setTimeout(() => { status.innerText = ""; }, 3000);
+            } catch (err) { alert("Could not save: " + err.message); }
+        }
+
+        async function loadOfferStats() {
+            const box = document.getElementById('offer-stats');
+            try {
+                const s = await adminCall('offerStats');
+                const card = (label, value) => `<div class="bg-gray-50 border rounded-lg p-4"><div class="text-2xl font-extrabold text-gray-800">${esc(value)}</div><div class="text-xs text-gray-500 mt-1">${esc(label)}</div></div>`;
+                box.innerHTML = card("E-mail sign-ups", s.leads) + card("Codes waiting to be used", s.issuedActive) + card("Codes used", s.redeemed)
+                    + card("Codes expired", s.expired) + card("Discount given (₹)", s.discountGiven) + card("Sales with a code (₹)", s.couponRevenue);
+            } catch (err) { box.innerText = "Could not load: " + err.message; }
+        }
+
+        /* ---------------- reports ---------------- */
+        function ymd(d) {
+            const z = n => String(n).padStart(2, '0');
+            return d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate());
+        }
+        function setReportRange(days) {
+            const to = new Date();
+            const from = days === 0 ? new Date(to.getFullYear(), to.getMonth(), 1) : new Date(Date.now() - days * 86400000);
+            document.getElementById('rep-from').value = ymd(from);
+            document.getElementById('rep-to').value = ymd(to);
+        }
+        function initReportDates() {
+            if (!document.getElementById('rep-from').value) setReportRange(30);
+        }
+        const istText = (d) => d.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
+        const istDay = (d) => d.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+        const isPaidOrder = (o) => ['PAID', 'SUCCESS'].includes(String(o.paymentStatus || '').toUpperCase());
+        const isCounted = (o) => isPaidOrder(o) && String(o.orderStatus || o.status || '').toLowerCase() !== 'cancelled';
+        const orderDate = (o) => (o.createdAt && o.createdAt.toDate) ? o.createdAt.toDate() : null;
+        const num2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+
+        async function fetchOrdersInRange() {
+            const from = document.getElementById('rep-from').value;
+            const to = document.getElementById('rep-to').value;
+            if (!from || !to) throw new Error("Please choose the From and To dates.");
+            const start = new Date(from + "T00:00:00");
+            const end = new Date(to + "T23:59:59.999");
+            if (start > end) throw new Error("The From date is after the To date.");
+            const snap = await db.collection("orders").where("createdAt", ">=", start).where("createdAt", "<=", end)
+                .orderBy("createdAt", "desc").limit(5000).get();
+            return snap.docs.map(d => Object.assign({ _id: d.id }, d.data()));
+        }
+
+        async function runReport(label, builder, filename) {
+            const status = document.getElementById('rep-status');
+            try {
+                status.innerText = "Preparing " + label + "...";
+                const orders = await fetchOrdersInRange();
+                const rows = builder(orders);
+                if (rows.length <= 1) { status.innerText = "No data for these dates."; alert("No data for these dates."); return; }
+                downloadCSVFile(filename + "-" + document.getElementById('rep-from').value + "-to-" + document.getElementById('rep-to').value + ".csv", rows);
+                status.innerText = label + " downloaded (" + (rows.length - 1) + " rows).";
+            } catch (err) { status.innerText = ""; alert("Report failed: " + err.message); }
+        }
+
+        function downloadOrdersReport() {
+            runReport("orders report", (orders) => {
+                const rows = [["Date (IST)", "Order ID", "Customer", "Mobile", "Email", "Address", "Items", "Units", "Items total", "Coupon", "Discount", "Total paid",
+                    "Taxable value", "CGST", "SGST", "Total GST", "Payment status", "Payment ID", "Order status", "Tracking", "Zoho invoice", "Invoice status"]];
+                orders.forEach(o => {
+                    const items = Array.isArray(o.items) ? o.items : [];
+                    const tb = o.taxBreakup || {};
+                    const d = orderDate(o);
+                    rows.push([
+                        d ? istText(d) : "", o.orderId || o._id, o.customerName || "", o.customerPhone || "", o.customerEmail || "", o.shippingAddress || "",
+                        items.map(i => (i.productName || i.name || i.id) + " x" + (i.qty || 1)).join("; "),
+                        items.reduce((s, i) => s + (Number(i.qty) || 0), 0),
+                        o.subtotalAmount ?? o.totalAmount ?? "", o.couponCode || "", o.discountAmount || 0, o.totalAmount ?? "",
+                        tb.subtotal ?? "", tb.cgstAmount ?? "", tb.sgstAmount ?? "", tb.totalTaxAmount ?? "",
+                        o.paymentStatus || "", o.paymentId || "", o.orderStatus || o.status || "", o.trackingInfo || "",
+                        o.zohoInvoiceNumber || "", o.zohoInvoiceStatus || ""
+                    ]);
+                });
+                return rows;
+            }, "lovelybites-orders");
+        }
+
+        function downloadSalesByProduct() {
+            runReport("sales by product", (orders) => {
+                const map = new Map();
+                orders.filter(isCounted).forEach(o => {
+                    const items = Array.isArray(o.items) ? o.items : [];
+                    const gross = items.reduce((s, i) => s + (Number(i.price) || 0) * (Number(i.qty) || 0), 0);
+                    const factor = gross > 0 ? (Number(o.totalAmount) || 0) / gross : 1;
+                    items.forEach(i => {
+                        const key = i.sku || i.id || i.productName;
+                        const row = map.get(key) || { sku: key, name: i.productName || i.name || "", units: 0, gross: 0, net: 0, orders: 0 };
+                        const line = (Number(i.price) || 0) * (Number(i.qty) || 0);
+                        row.units += Number(i.qty) || 0; row.gross += line; row.net += line * factor; row.orders += 1;
+                        map.set(key, row);
+                    });
+                });
+                const rows = [["SKU / ID", "Product", "Units sold", "Orders", "Sales before coupons (Rs)", "Net sales (Rs)"]];
+                Array.from(map.values()).sort((a, b) => b.net - a.net).forEach(r => rows.push([r.sku, r.name, r.units, r.orders, num2(r.gross), num2(r.net)]));
+                return rows;
+            }, "lovelybites-sales-by-product");
+        }
+
+        function downloadSalesByDay() {
+            runReport("sales by day", (orders) => {
+                const map = new Map();
+                orders.filter(isCounted).forEach(o => {
+                    const d = orderDate(o);
+                    if (!d) return;
+                    const key = istDay(d);
+                    const tb = o.taxBreakup || {};
+                    const items = Array.isArray(o.items) ? o.items : [];
+                    const row = map.get(key) || { day: key, orders: 0, units: 0, gross: 0, discount: 0, net: 0, taxable: 0, gst: 0 };
+                    row.orders += 1;
+                    row.units += items.reduce((s, i) => s + (Number(i.qty) || 0), 0);
+                    row.gross += Number(o.subtotalAmount ?? o.totalAmount) || 0;
+                    row.discount += Number(o.discountAmount) || 0;
+                    row.net += Number(o.totalAmount) || 0;
+                    row.taxable += Number(tb.subtotal) || 0;
+                    row.gst += Number(tb.totalTaxAmount) || 0;
+                    map.set(key, row);
+                });
+                const rows = [["Date", "Orders", "Units", "Sales before coupons (Rs)", "Coupon discounts (Rs)", "Net sales (Rs)", "Taxable value (Rs)", "GST (Rs)"]];
+                Array.from(map.values()).sort((a, b) => a.day.localeCompare(b.day))
+                    .forEach(r => rows.push([r.day, r.orders, r.units, num2(r.gross), num2(r.discount), num2(r.net), num2(r.taxable), num2(r.gst)]));
+                return rows;
+            }, "lovelybites-sales-by-day");
+        }
+
+        async function downloadCustomers() {
+            const status = document.getElementById('cust-status');
+            try {
+                status.innerText = "Preparing customer list...";
+                const r = await adminCall('exportCustomers');
+                const rows = [["Email", "Name", "Mobile", "Last address", "Type", "How they joined", "Signed up", "Last login", "Paid orders", "Total spend (Rs)", "Last order",
+                    "Offer code", "Offer code status", "Agreed to offer e-mails", "Unsubscribed"]];
+                r.customers.forEach(c => rows.push([c.email, c.name, c.phone, c.address, c.type, c.source, c.signedUpAt, c.lastLoginAt, c.paidOrders, c.totalSpend,
+                    c.lastOrderAt, c.couponCode, c.couponStatus, c.emailOffersConsent, c.unsubscribed]));
+                downloadCSVFile("lovelybites-customers-" + ymd(new Date()) + ".csv", rows);
+                status.innerText = "Downloaded " + r.customers.length + " customers.";
+            } catch (err) { status.innerText = ""; alert("Could not download: " + err.message); }
+        }
+
+        /* ---------------- bulk e-mail ---------------- */
+        async function loadEmailTab() {
+            const select = document.getElementById('mail-audience');
+            const keep = select.value;
+            try {
+                const r = await adminCall('audienceCount');
+                const c = r.counts;
+                select.innerHTML =
+                    `<option value="leads_consented">Offer sign-ups who agreed to e-mails (${c.leads_consented})</option>` +
+                    `<option value="customers_consented">Customers who ticked "send me offers" at checkout (${c.customers_consented})</option>` +
+                    `<option value="all_consented">Everyone who agreed (${c.all_consented})</option>` +
+                    `<option value="coupon_unused">Sign-ups who have NOT used their code yet (${c.coupon_unused})</option>`;
+                if (keep) select.value = keep;
+                document.getElementById('mail-limit-info').innerText = "Sent today: " + r.mail.used + " of " + r.mail.cap + " allowed. Each campaign: up to " + r.maxPerCampaign + " people.";
+                document.getElementById('mail-cap').value = r.mail.cap;
+            } catch (err) { document.getElementById('mail-limit-info').innerText = "Could not load groups: " + err.message; }
+            loadMailHistory();
+        }
+
+        async function loadMailHistory() {
+            const box = document.getElementById('mail-history');
+            try {
+                const r = await adminCall('listCampaigns');
+                if (!r.campaigns.length) { box.innerText = "No campaigns sent yet."; return; }
+                box.innerHTML = r.campaigns.map(c => `<div class="border-b py-2"><b>${esc(c.subject)}</b><br><span class="text-xs text-gray-500">${esc(new Date(c.at).toLocaleString())} · ${esc(c.sent)} sent, ${esc(c.failed)} failed · ${esc(c.status)}</span></div>`).join("");
+            } catch (err) { box.innerText = "Could not load: " + err.message; }
+        }
+
+        function readCampaignForm() {
+            return {
+                subject: document.getElementById('mail-subject').value.trim(),
+                body: document.getElementById('mail-body').value,
+                ctaText: document.getElementById('mail-cta-text').value.trim(),
+                ctaUrl: document.getElementById('mail-cta-url').value.trim()
+            };
+        }
+
+        async function sendTestEmail() {
+            const status = document.getElementById('mail-status');
+            try {
+                status.innerText = "Sending test...";
+                const r = await adminCall('sendTest', readCampaignForm());
+                status.innerText = "Test sent to " + r.sentTo + ". Check your inbox (and Spam).";
+            } catch (err) { status.innerText = ""; alert("Test failed: " + err.message); }
+        }
+
+        async function sendBulkEmail() {
+            const status = document.getElementById('mail-status');
+            const select = document.getElementById('mail-audience');
+            const label = select.options[select.selectedIndex] ? select.options[select.selectedIndex].text : "";
+            if (!confirm("Send this e-mail to:\n\n" + label + "\n\nThis cannot be undone. Have you sent yourself a test first?")) return;
+            const btn = document.getElementById('mail-send-btn');
+            btn.disabled = true;
+            try {
+                status.innerText = "Sending... please keep this page open.";
+                const r = await adminCall('sendBulk', Object.assign({ audience: select.value }, readCampaignForm()));
+                status.innerText = "Done: " + r.sent + " sent, " + r.failed + " failed." + (r.firstError ? " First error: " + r.firstError : "");
+                loadEmailTab();
+            } catch (err) { status.innerText = ""; alert("Not sent: " + err.message); }
+            btn.disabled = false;
+        }
+
+        async function saveMailCap() {
+            const n = parseInt(document.getElementById('mail-cap').value, 10);
+            if (isNaN(n) || n < 1 || n > 5000) { alert("Please enter a number between 1 and 5000."); return; }
+            try {
+                await db.collection("settings").doc("mail").set({ dailyCap: n }, { merge: true });
+                alert("Saved.");
+                loadEmailTab();
+            } catch (err) { alert("Could not save: " + err.message); }
         }
 
         function adminLogout() {
