@@ -21,7 +21,8 @@
         
         /* Checkout Layout */
         .checkout-container { max-width: 1200px; margin: 40px auto; padding: 0 20px; display: grid; grid-template-columns: 1.2fr 0.8fr; gap: 30px; }
-        @media(max-width: 900px) { .checkout-container { grid-template-columns: 1fr; } }
+        @media(max-width: 900px) { .checkout-container { grid-template-columns: minmax(0, 1fr); } }
+        .checkout-box { min-width: 0; }
 
         .checkout-box { background: white; padding: 30px; border-radius: 16px; box-shadow: 0 5px 20px rgba(0,0,0,0.05); }
         .checkout-box h2 { color: var(--brand-blue); margin-top: 0; margin-bottom: 20px; font-size: 1.5rem; }
@@ -58,6 +59,14 @@
         .coupon-suggest { margin-top: 8px; background: #fff; border: 1px solid #f0b44c; color: var(--text-dark); border-radius: 20px; padding: 7px 14px; font-weight: 700; font-size: 0.85rem; cursor: pointer; font-family: inherit; }
         .summary-line { display: flex; justify-content: space-between; margin-top: 10px; color: #555; }
         .summary-discount { color: #1a7f37; font-weight: 700; }
+        .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+        @media (max-width: 560px) { .form-row { grid-template-columns: 1fr; gap: 0; } }
+        .form-control[readonly] { background: #f6f6f6; color: #666; }
+        .field-note { display: block; font-size: 0.78rem; color: #777; margin-top: 4px; }
+        .pin-status { display: block; font-size: 0.82rem; min-height: 1.2em; margin-top: 4px; color: #777; }
+        .pin-status.ok { color: #1a7f37; font-weight: 700; }
+        .pin-status.err { color: #b7171c; font-weight: 700; }
+        .opt { font-weight: 400; color: #888; font-size: 0.8rem; }
     </style>
 </head>
 <body>
@@ -67,20 +76,54 @@
 
 <main class="checkout-container">
     <div class="checkout-box">
-        <h2>Shipping Address & Details</h2>
+        <h2>Delivery Details</h2>
         <form id="checkout-form" onsubmit="handlePlaceOrder(event)">
-            <div class="form-group">
-                <label>Full Name</label>
-                <input type="text" id="ship-name" class="form-control" required placeholder="Enter your full name">
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="ship-name">Full Name</label>
+                    <input type="text" id="ship-name" class="form-control" required maxlength="80" autocomplete="name" placeholder="Name of the person receiving the order">
+                </div>
+                <div class="form-group">
+                    <label for="ship-phone">Mobile Number</label>
+                    <input type="tel" id="ship-phone" class="form-control" required inputmode="numeric" pattern="[6-9][0-9]{9}" autocomplete="tel-national" placeholder="10-digit mobile number">
+                    <span class="field-note">The delivery partner will call this number.</span>
+                </div>
             </div>
             <div class="form-group">
-                <label>Phone Number</label>
-                <input type="tel" id="ship-phone" class="form-control" required placeholder="10-digit mobile number">
+                <label for="ship-email">Email</label>
+                <input type="email" id="ship-email" class="form-control" readonly placeholder="Your login email">
+                <span class="field-note">Order updates and your invoice use your login email.</span>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="ship-pincode">PIN Code</label>
+                    <input type="text" id="ship-pincode" class="form-control" required maxlength="6" inputmode="numeric" pattern="[1-9][0-9]{5}" autocomplete="postal-code" placeholder="6-digit PIN code">
+                    <span id="pin-status" class="pin-status" role="status"></span>
+                </div>
+                <div class="form-group">
+                    <label for="ship-state">State</label>
+                    <select id="ship-state" class="form-control" required autocomplete="address-level1"><option value="">Select state</option></select>
+                </div>
             </div>
             <div class="form-group">
-                <label>Delivery Address</label>
-                <textarea id="ship-address" class="form-control" rows="3" required placeholder="Street address, landmark, city, pin code"></textarea>
+                <label for="ship-city">City / District</label>
+                <input type="text" id="ship-city" class="form-control" required maxlength="60" autocomplete="address-level2" placeholder="Filled automatically from the PIN code">
             </div>
+            <div class="form-group">
+                <label for="ship-line1">House / Flat / Building</label>
+                <input type="text" id="ship-line1" class="form-control" required maxlength="120" autocomplete="address-line1" placeholder="House no., building name, company">
+            </div>
+            <div class="form-group">
+                <label for="ship-line2">Area / Street / Locality</label>
+                <input type="text" id="ship-line2" class="form-control" required maxlength="120" list="area-options" autocomplete="address-line2" placeholder="Area, street, village">
+                <datalist id="area-options"></datalist>
+            </div>
+            <div class="form-group">
+                <label for="ship-landmark">Landmark <span class="opt">(optional)</span></label>
+                <input type="text" id="ship-landmark" class="form-control" maxlength="80" placeholder="Near school, temple, shop...">
+            </div>
+            <label class="consent-line"><input type="checkbox" id="save-address" checked><span>Remember this address on this device for next time</span></label>
 
             <h2 style="margin-top: 30px;">Payment Method</h2>
             <div class="payment-card">🔒 100% Secure Online Payment via Cashfree</div>
@@ -218,6 +261,9 @@ let currentUser = null;
     firebase.auth().onAuthStateChanged((user) => {
         currentUser = user;
         if (user) {
+            document.getElementById('ship-email').value = user.email || "";
+            const nameBox = document.getElementById('ship-name');
+            if (!nameBox.value && user.displayName) nameBox.value = user.displayName;
             loadCartSummary(user.uid);
             loadCouponSuggestion();
         } else {
@@ -304,6 +350,135 @@ let currentUser = null;
         return { ok: resp.ok, data: data };
     }
 
+    /* ---------------- delivery address: states, PIN code lookup, remember ---------------- */
+    const INDIAN_STATES = [
+        "Andaman and Nicobar Islands", "Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chandigarh", "Chhattisgarh",
+        "Dadra and Nagar Haveli and Daman and Diu", "Delhi", "Goa", "Gujarat", "Haryana", "Himachal Pradesh", "Jammu and Kashmir",
+        "Jharkhand", "Karnataka", "Kerala", "Ladakh", "Lakshadweep", "Madhya Pradesh", "Maharashtra", "Manipur", "Meghalaya",
+        "Mizoram", "Nagaland", "Odisha", "Puducherry", "Punjab", "Rajasthan", "Sikkim", "Tamil Nadu", "Telangana", "Tripura",
+        "Uttar Pradesh", "Uttarakhand", "West Bengal"
+    ];
+    const STATE_ALIASES = {
+        "orissa": "Odisha", "pondicherry": "Puducherry", "uttaranchal": "Uttarakhand", "nct of delhi": "Delhi", "new delhi": "Delhi",
+        "dadra and nagar haveli": "Dadra and Nagar Haveli and Daman and Diu", "daman and diu": "Dadra and Nagar Haveli and Daman and Diu",
+        "andaman and nicobar": "Andaman and Nicobar Islands"
+    };
+    function normState(raw) {
+        const key = String(raw || "").toLowerCase().replace(/&/g, " and ").replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim();
+        return INDIAN_STATES.find(s => s.toLowerCase() === key) || STATE_ALIASES[key] || "";
+    }
+
+    const pinCache = {};
+    let pinRequestId = 0;
+
+    function setPinStatus(text, kind) {
+        const el = document.getElementById('pin-status');
+        el.innerText = text;
+        el.className = 'pin-status' + (kind ? ' ' + kind : '');
+    }
+
+    // Free India Post data. If it is slow or down the customer simply types city and state.
+    async function lookupPin(pin) {
+        const myId = ++pinRequestId;
+        setPinStatus("Checking PIN code...", "");
+        let result;
+        try {
+            if (pinCache[pin]) {
+                result = pinCache[pin];
+            } else {
+                const ctrl = new AbortController();
+                const timer = setTimeout(() => ctrl.abort(), 7000);
+                const resp = await fetch("https://api.postalpincode.in/pincode/" + pin, { signal: ctrl.signal });
+                clearTimeout(timer);
+                const data = await resp.json();
+                const entry = Array.isArray(data) ? data[0] : null;
+                if (entry && entry.Status === "Success" && Array.isArray(entry.PostOffice) && entry.PostOffice.length) {
+                    const first = entry.PostOffice[0];
+                    result = {
+                        city: String(first.District || first.Block || "").trim(),
+                        state: normState(first.State),
+                        areas: Array.from(new Set(entry.PostOffice.map(p => String(p.Name || "").trim()).filter(Boolean)))
+                    };
+                    pinCache[pin] = result;
+                } else {
+                    result = { notFound: true };
+                }
+            }
+        } catch (err) {
+            result = { failed: true };
+        }
+        if (myId !== pinRequestId) return; // customer already typed another PIN
+
+        const list = document.getElementById('area-options');
+        list.innerHTML = "";
+        if (result.city) {
+            document.getElementById('ship-city').value = result.city;
+            if (result.state) document.getElementById('ship-state').value = result.state;
+            (result.areas || []).forEach(a => { const o = document.createElement('option'); o.value = a; list.appendChild(o); });
+            setPinStatus("✓ " + result.city + (result.state ? ", " + result.state : ""), "ok");
+        } else if (result.notFound) {
+            setPinStatus("We could not find this PIN code. Please check it, or fill city and state yourself.", "err");
+        } else {
+            setPinStatus("Could not fill city and state automatically. Please type them below.", "err");
+        }
+    }
+
+    function readShipping() {
+        return {
+            line1: document.getElementById('ship-line1').value.trim(),
+            line2: document.getElementById('ship-line2').value.trim(),
+            landmark: document.getElementById('ship-landmark').value.trim(),
+            pincode: document.getElementById('ship-pincode').value.replace(/\D/g, ""),
+            city: document.getElementById('ship-city').value.trim(),
+            state: document.getElementById('ship-state').value
+        };
+    }
+
+    function rememberAddress(name, phone, shipping) {
+        try {
+            if (document.getElementById('save-address').checked) {
+                localStorage.setItem('lb_ship_v1', JSON.stringify({ name: name, phone: phone, shipping: shipping }));
+            } else {
+                localStorage.removeItem('lb_ship_v1');
+            }
+        } catch (e) { /* storage not available */ }
+    }
+
+    function initAddressForm() {
+        const stateSel = document.getElementById('ship-state');
+        INDIAN_STATES.forEach(s => { const o = document.createElement('option'); o.value = s; o.textContent = s; stateSel.appendChild(o); });
+
+        const pinInput = document.getElementById('ship-pincode');
+        pinInput.addEventListener('input', () => {
+            const pin = pinInput.value.replace(/\D/g, "").slice(0, 6);
+            pinInput.value = pin;
+            if (pin.length === 6) lookupPin(pin); else { pinRequestId++; setPinStatus("", ""); }
+        });
+        document.getElementById('ship-phone').addEventListener('input', (e) => {
+            let d = e.target.value.replace(/\D/g, "");
+            if (d.length >= 12 && d.indexOf("91") === 0) d = d.slice(2);   // pasted as +91 ...
+            if (d.length === 11 && d.charAt(0) === "0") d = d.slice(1);    // pasted as 0 ...
+            e.target.value = d.slice(0, 10);
+        });
+
+        try {
+            const saved = JSON.parse(localStorage.getItem('lb_ship_v1') || 'null');
+            if (saved && saved.shipping) {
+                const s = saved.shipping;
+                document.getElementById('ship-name').value = saved.name || "";
+                document.getElementById('ship-phone').value = saved.phone || "";
+                document.getElementById('ship-line1').value = s.line1 || "";
+                document.getElementById('ship-line2').value = s.line2 || "";
+                document.getElementById('ship-landmark').value = s.landmark || "";
+                document.getElementById('ship-pincode').value = s.pincode || "";
+                document.getElementById('ship-city').value = s.city || "";
+                document.getElementById('ship-state').value = normState(s.state);
+                if (s.pincode) setPinStatus("✓ Using your saved address", "ok");
+            }
+        } catch (e) { /* ignore broken saved data */ }
+    }
+    document.addEventListener('DOMContentLoaded', initAddressForm);
+
     async function handlePlaceOrder(e) {
         e.preventDefault();
         if (!currentUser) { alert("Pehle login karein!"); return; }
@@ -312,15 +487,23 @@ let currentUser = null;
         const submitBtn = document.getElementById('place-order-btn');
         const name = document.getElementById('ship-name').value.trim();
         const phone = document.getElementById('ship-phone').value.trim();
-        const address = document.getElementById('ship-address').value.trim();
+        const shipping = readShipping();
 
         const resetButton = () => {
             submitBtn.disabled = false;
             submitBtn.innerText = "Proceed to Pay Securely";
         };
 
-        if (phone.replace(/\D/g, "").slice(-10).length !== 10) {
-            alert("Kripya 10-digit ka sahi phone number daalein.");
+        if (!/^[6-9][0-9]{9}$/.test(phone)) {
+            alert("Kripya 10-digit ka sahi mobile number daalein (6, 7, 8 ya 9 se shuru).");
+            return;
+        }
+        if (!/^[1-9][0-9]{5}$/.test(shipping.pincode)) {
+            alert("Kripya 6-digit ka sahi PIN code daalein.");
+            return;
+        }
+        if (!shipping.state) {
+            alert("Kripya apna state chunein.");
             return;
         }
 
@@ -333,7 +516,7 @@ let currentUser = null;
             const created = await callFunction("createCashfreeSession", {
                 customerName: name,
                 customerPhone: phone,
-                shippingAddress: address,
+                shipping: shipping,
                 couponCode: appliedCoupon ? appliedCoupon.code : "",
                 marketingConsent: document.getElementById('marketing-consent').checked
             });
@@ -352,6 +535,7 @@ let currentUser = null;
             // 3) Ask our server (which asks Cashfree) whether the money was really received.
             const verified = await callFunction("verifyCashfreePayment", { orderId: result.order_id });
             if (verified.ok && verified.data && verified.data.status === "PAID") {
+                rememberAddress(name, phone, shipping);
                 window.location.href = "orders.html?order_id=" + encodeURIComponent(result.order_id);
                 return;
             }

@@ -925,7 +925,7 @@
 
         function downloadOrdersReport() {
             runReport("orders report", (orders) => {
-                const rows = [["Date (IST)", "Order ID", "Customer", "Mobile", "Email", "Address", "Items", "Units", "Items total", "Coupon", "Discount", "Total paid",
+                const rows = [["Date (IST)", "Order ID", "Customer", "Mobile", "Email", "Address", "Pincode", "City", "State", "Landmark", "Items", "Units", "Items total", "Coupon", "Discount", "Total paid",
                     "Taxable value", "CGST", "SGST", "Total GST", "Payment status", "Payment ID", "Order status", "Tracking", "Zoho invoice", "Invoice status"]];
                 orders.forEach(o => {
                     const items = Array.isArray(o.items) ? o.items : [];
@@ -933,6 +933,7 @@
                     const d = orderDate(o);
                     rows.push([
                         d ? istText(d) : "", o.orderId || o._id, o.customerName || "", o.customerPhone || "", o.customerEmail || "", o.shippingAddress || "",
+                        (o.shipping || {}).pincode || "", (o.shipping || {}).city || "", (o.shipping || {}).state || "", (o.shipping || {}).landmark || "",
                         items.map(i => (i.productName || i.name || i.id) + " x" + (i.qty || 1)).join("; "),
                         items.reduce((s, i) => s + (Number(i.qty) || 0), 0),
                         o.subtotalAmount ?? o.totalAmount ?? "", o.couponCode || "", o.discountAmount || 0, o.totalAmount ?? "",
