@@ -434,6 +434,12 @@ let currentUser = null;
         };
     }
 
+    // One readable line. Sent together with the separate fields so that older and newer servers both accept it.
+    function formatAddressLine(s) {
+        return [s.line1, s.line2, s.landmark ? "Landmark: " + s.landmark : "", s.city + ", " + s.state + " - " + s.pincode]
+            .filter(Boolean).join(", ");
+    }
+
     function rememberAddress(name, phone, shipping) {
         try {
             if (document.getElementById('save-address').checked) {
@@ -517,6 +523,7 @@ let currentUser = null;
                 customerName: name,
                 customerPhone: phone,
                 shipping: shipping,
+                shippingAddress: formatAddressLine(shipping),
                 couponCode: appliedCoupon ? appliedCoupon.code : "",
                 marketingConsent: document.getElementById('marketing-consent').checked
             });
