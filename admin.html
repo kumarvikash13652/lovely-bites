@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <title>Admin Control Panel | Lovely Bites</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 </head>
 <body class="bg-gray-100 min-h-screen">
 
@@ -54,6 +55,8 @@
                     <label class="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" id="orders-select-all" onchange="toggleSelectAllOrders(this.checked)"> Select all shown</label>
                     <button onclick="selectUnpaidOrders()" class="text-xs bg-gray-100 border px-3 py-1.5 rounded font-semibold hover:bg-gray-200">Select unpaid orders</button>
                     <span id="orders-selected-count" class="text-sm text-gray-600">0 selected</span>
+                    <span id="courier-mode-badge" class="text-xs font-bold px-2 py-1 rounded bg-gray-100 text-gray-600">Shadowfax: ...</span>
+                    <button onclick="createShipmentsForSelected()" id="orders-ship-btn" class="bg-indigo-600 text-white px-4 py-2 rounded text-sm font-semibold hover:bg-indigo-700 disabled:opacity-40" disabled>🚚 Create shipments for selected</button>
                     <button onclick="deleteSelectedOrders()" id="orders-delete-btn" class="ml-auto bg-red-600 text-white px-4 py-2 rounded text-sm font-semibold hover:bg-red-700 disabled:opacity-40" disabled>🗑 Delete selected</button>
                 </div>
 
@@ -230,6 +233,42 @@
                     <p class="text-xs text-red-600">This file has personal data. Keep it safe and do not share it.</p>
                     <p id="cust-status" class="text-xs text-gray-600"></p>
                 </div>
+
+                <div class="bg-white p-6 rounded-xl shadow space-y-4">
+                    <h3 class="text-lg font-bold text-gray-800">Courier file (Shadowfax bulk upload)</h3>
+                    <p class="text-sm text-gray-600">Makes the Excel file in Shadowfax's "Forward Marketplace RTS" format for paid orders in the dates chosen above. Upload that file in your Shadowfax panel. After the download you can mark these orders as Processing.</p>
+                    <div class="flex flex-wrap items-center gap-4">
+                        <label class="text-sm font-semibold">Orders to include
+                            <select id="cr-status" class="border p-2 rounded text-sm ml-2"><option value="new">New orders only (Placed)</option><option value="both">Placed and Processing</option></select>
+                        </label>
+                        <button onclick="downloadCourierFile()" class="bg-indigo-600 text-white px-4 py-2 rounded font-semibold text-sm hover:bg-indigo-700">⬇ Download Shadowfax file</button>
+                    </div>
+                    <p id="cr-status-msg" class="text-xs text-gray-600"></p>
+
+                    <details class="border rounded-lg p-4">
+                        <summary class="font-semibold text-sm cursor-pointer">Courier settings (pickup address and defaults)</summary>
+                        <div class="grid sm:grid-cols-2 gap-4 mt-4">
+                            <div><label class="text-xs uppercase text-gray-500 font-semibold block mb-1">Pickup name</label><input id="cr-name" class="border p-2 rounded w-full text-sm"></div>
+                            <div><label class="text-xs uppercase text-gray-500 font-semibold block mb-1">Pickup mobile</label><input id="cr-contact" class="border p-2 rounded w-full text-sm" inputmode="numeric"></div>
+                            <div><label class="text-xs uppercase text-gray-500 font-semibold block mb-1">Address line 1</label><input id="cr-line1" class="border p-2 rounded w-full text-sm"></div>
+                            <div><label class="text-xs uppercase text-gray-500 font-semibold block mb-1">Address line 2</label><input id="cr-line2" class="border p-2 rounded w-full text-sm"></div>
+                            <div><label class="text-xs uppercase text-gray-500 font-semibold block mb-1">City</label><input id="cr-city" class="border p-2 rounded w-full text-sm"></div>
+                            <div><label class="text-xs uppercase text-gray-500 font-semibold block mb-1">State</label><input id="cr-state" class="border p-2 rounded w-full text-sm"></div>
+                            <div><label class="text-xs uppercase text-gray-500 font-semibold block mb-1">PIN code</label><input id="cr-pin" class="border p-2 rounded w-full text-sm" inputmode="numeric"></div>
+                            <div><label class="text-xs uppercase text-gray-500 font-semibold block mb-1">Promise delivery in (days)</label><input id="cr-days" type="number" min="1" max="30" class="border p-2 rounded w-full text-sm"></div>
+                            <div><label class="text-xs uppercase text-gray-500 font-semibold block mb-1">Weight of one pack, if a product has none (grams)</label><input id="cr-weight-default" type="number" min="1" class="border p-2 rounded w-full text-sm"></div>
+                            <div><label class="text-xs uppercase text-gray-500 font-semibold block mb-1">Extra weight for packing per parcel (grams)</label><input id="cr-weight-pack" type="number" min="0" class="border p-2 rounded w-full text-sm"></div>
+                            <div><label class="text-xs uppercase text-gray-500 font-semibold block mb-1">Weight unit in the Shadowfax file</label><select id="cr-weight-unit" class="border p-2 rounded w-full text-sm"><option value="g">Grams</option><option value="kg">Kilograms</option></select></div>
+                            <div><label class="text-xs uppercase text-gray-500 font-semibold block mb-1">Category, if a product has none</label><input id="cr-category" class="border p-2 rounded w-full text-sm"></div>
+                            <div><label class="text-xs uppercase text-gray-500 font-semibold block mb-1">Default HSN code, if a product has none</label><input id="cr-hsn" class="border p-2 rounded w-full text-sm"></div>
+                            <div><label class="text-xs uppercase text-gray-500 font-semibold block mb-1">Shadowfax mode</label><select id="cr-mode" class="border p-2 rounded w-full text-sm"><option value="staging">Staging (test, no real pickups)</option><option value="production">Production (LIVE pickups)</option></select></div>
+                            <div><label class="text-xs uppercase text-gray-500 font-semibold block mb-1">Remarks for the courier</label><input id="cr-remarks" class="border p-2 rounded w-full text-sm"></div>
+                        </div>
+                        <p class="text-xs text-gray-500 mt-3">Shadowfax status updates (webhook URL for Shadowfax 360): <code>https://us-central1-lovelybites-e4d35.cloudfunctions.net/shadowfaxWebhook</code> with a custom header <code>Authorization</code> = your webhook key.</p>
+                        <p class="text-xs text-gray-500 mt-1">Product weights come from the "weight" column of each product (numbers are taken as grams). Return address is the same as the pickup address.</p>
+                        <div class="flex items-center gap-3 mt-3"><button onclick="saveCourierSettings()" class="bg-green-600 text-white px-4 py-2 rounded font-semibold text-sm hover:bg-green-700">Save courier settings</button><span id="cr-saved" class="text-sm text-gray-600"></span></div>
+                    </details>
+                </div>
             </section>
 
             <!-- BULK EMAIL TAB -->
@@ -333,6 +372,7 @@
 
 // Load Orders with Full Details
         function loadOrders() {
+            loadCourierMode();
             const tbody = document.getElementById('admin-orders-body');
             db.collection("orders").orderBy("createdAt", "desc").onSnapshot(snapshot => {
                 tbody.innerHTML = "";
@@ -367,6 +407,51 @@
                     const couponHtml = order.couponCode
                         ? `<div class="text-xs text-green-700 mt-1">Coupon ${esc(order.couponCode)}: -₹${esc(order.discountAmount || 0)}${order.couponConflict ? ' <b class="text-red-600">⚠ code used twice - check</b>' : ''}</div>`
                         : '';
+                    const rowStatus = String(order.orderStatus || order.status || 'Placed');
+                    const hasAwb = !!order.awb;
+                    shownOrders[shownOrders.length - 1].status = rowStatus.toLowerCase();
+                    shownOrders[shownOrders.length - 1].hasAwb = hasAwb;
+                    const FINAL = ['Delivered', 'Returned', 'Cancelled'];
+                    const badge = (txt) => {
+                        const t = String(txt).toLowerCase();
+                        const cls = t === 'delivered' ? 'bg-green-100 text-green-800'
+                            : /cancel|fail|lost|reject|return/.test(t) ? 'bg-red-100 text-red-800'
+                            : /pickup|created/.test(t) ? 'bg-yellow-100 text-yellow-800'
+                            : 'bg-blue-100 text-blue-800';
+                        return `<span class="inline-block px-2 py-1 rounded text-xs font-bold ${cls}">${esc(txt)}</span>`;
+                    };
+                    const manual = ['Accepted', 'Processed', 'Rejected', 'Cancelled'];
+                    const canCreate = !hasAwb && !isUnpaid && ['placed', 'accepted', 'processed'].includes(rowStatus.toLowerCase());
+                    const buildStatusCell = () => hasAwb
+                        ? `<td class="p-4 align-top space-y-2">
+                                <div>
+                                    <label class="text-[10px] text-gray-500 uppercase block">Status (updates from Shadowfax)</label>
+                                    ${badge(rowStatus)}
+                                    ${order.courierLocation ? `<div class="text-[11px] text-gray-500 mt-1">${esc(order.courierLocation)}</div>` : ''}
+                                </div>
+                                <div class="text-xs"><span class="text-gray-500">AWB:</span> <b>${esc(order.awb)}</b> ${order.courierMode === 'staging' ? '<span class="text-[10px] bg-yellow-100 text-yellow-800 px-1 rounded">TEST</span>' : ''}</div>
+                                <div class="flex gap-1">
+                                    <button onclick="refreshShipment('${doc.id}')" class="bg-gray-100 border px-2 py-1 rounded text-xs font-semibold hover:bg-gray-200">↻ Refresh</button>
+                                    ${FINAL.includes(rowStatus) ? '' : `<button onclick="cancelShipment('${doc.id}')" class="bg-red-50 border border-red-200 text-red-700 px-2 py-1 rounded text-xs font-semibold hover:bg-red-100">Cancel shipment</button>`}
+                                </div>
+                            </td>`
+                        : `<td class="p-4 align-top space-y-2">
+                                <div>
+                                    <label class="text-[10px] text-gray-500 uppercase block">Status</label>
+                                    <select data-prev="${manual.includes(rowStatus) ? esc(rowStatus) : ''}" onchange="updateOrderStatus('${doc.id}', this)" class="border p-1.5 rounded text-xs bg-white font-medium">
+                                        ${manual.includes(rowStatus) ? '' : `<option value="" selected disabled>${esc(rowStatus)}</option>`}
+                                        ${manual.map(s => `<option value="${s}" ${rowStatus === s ? 'selected' : ''}>${s}</option>`).join('')}
+                                    </select>
+                                </div>
+                                ${canCreate ? `<button onclick="createShipment('${doc.id}')" class="bg-indigo-600 text-white px-3 py-1.5 rounded text-xs font-semibold hover:bg-indigo-700">🚚 Create Shadowfax shipment</button>` : ''}
+                                <div>
+                                    <label class="text-[10px] text-gray-500 uppercase block">Tracking No / URL (only if shipped outside Shadowfax)</label>
+                                    <div class="flex gap-1">
+                                        <input type="text" id="track-${doc.id}" value="${trackingVal}" placeholder="Tracking URL/ID" class="border p-1 rounded text-xs w-40">
+                                        <button onclick="saveTracking('${doc.id}')" class="bg-gray-800 text-white px-2 py-1 rounded text-xs">Save</button>
+                                    </div>
+                                </div>
+                            </td>`;
                     const customerName = esc(order.customerName || order.name || 'N/A');
                     const customerPhone = esc(order.customerPhone || order.phone || 'N/A');
                     const customerAddress = esc(order.shippingAddress || order.address || 'N/A');
@@ -395,26 +480,7 @@
                                     </span>
                                 </div>
                             </td>
-                            <td class="p-4 align-top space-y-2">
-                                <div>
-                                    <label class="text-[10px] text-gray-500 uppercase block">Status</label>
-                                    <select onchange="updateOrderStatus('${doc.id}', this.value)" class="border p-1.5 rounded text-xs bg-white font-medium">
-                                        <option value="Placed" ${currentStatus === 'Placed' ? 'selected' : ''}>Placed (Paid)</option>
-                                        <option value="Pending" ${currentStatus === 'Pending' ? 'selected' : ''}>Pending</option>
-                                        <option value="Processing" ${currentStatus === 'Processing' ? 'selected' : ''}>Processing</option>
-                                        <option value="Shipped" ${currentStatus === 'Shipped' ? 'selected' : ''}>Shipped</option>
-                                        <option value="Delivered" ${currentStatus === 'Delivered' ? 'selected' : ''}>Delivered</option>
-                                        <option value="Cancelled" ${currentStatus === 'Cancelled' ? 'selected' : ''}>Cancelled</option>
-                                    </select>
-                                </div>
-                                <div>
-                                    <label class="text-[10px] text-gray-500 uppercase block">Tracking No / URL</label>
-                                    <div class="flex gap-1">
-                                        <input type="text" id="track-${doc.id}" value="${trackingVal}" placeholder="Tracking URL/ID" class="border p-1 rounded text-xs w-40">
-                                        <button onclick="saveTracking('${doc.id}')" class="bg-gray-800 text-white px-2 py-1 rounded text-xs">Save</button>
-                                    </div>
-                                </div>
-                            </td>
+                            ${buildStatusCell()}
                         </tr>`;
                 });
                 updateSelectionUI();
@@ -424,11 +490,74 @@
             });
         }
 
-        function updateOrderStatus(docId, newStatus) {
+        /* ---------------- Shadowfax shipments ---------------- */
+        let courierMode = 'staging';
+        async function loadCourierMode() {
+            try {
+                const snap = await db.collection("settings").doc("courier").get();
+                courierMode = snap.exists && snap.data().mode === 'production' ? 'production' : 'staging';
+            } catch (e) { courierMode = 'staging'; }
+            const b = document.getElementById('courier-mode-badge');
+            if (!b) return;
+            b.innerText = courierMode === 'production' ? "Shadowfax: LIVE" : "Shadowfax: TEST mode";
+            b.className = "text-xs font-bold px-2 py-1 rounded " + (courierMode === 'production' ? "bg-green-100 text-green-800" : "bg-yellow-100 text-yellow-800");
+        }
+
+        async function createShipment(id) {
+            const warn = courierMode === 'production' ? "LIVE mode: Shadowfax will schedule a REAL pickup." : "TEST mode: no real pickup happens.";
+            if (!confirm("Create a Shadowfax shipment for " + id + "?\n\n" + warn)) return;
+            try {
+                const r = await adminCall('createShipment', { orderId: id });
+                alert("Shipment created.\nAWB: " + r.awb + (r.mode === 'staging' ? "  (test)" : ""));
+            } catch (err) { alert("Could not create the shipment:\n\n" + err.message); }
+        }
+
+        async function createShipmentsForSelected() {
+            const ids = Array.from(selectedOrders);
+            const eligible = shownOrders.filter(o => selectedOrders.has(o.id) && !o.hasAwb && !o.unpaid && ['placed', 'accepted', 'processed'].includes(o.status));
+            if (eligible.length === 0) { alert("None of the selected orders can get a shipment (they need to be paid, without an AWB, and Placed, Accepted or Processed)."); return; }
+            const warn = courierMode === 'production' ? "LIVE mode: REAL pickups will be booked." : "TEST mode: no real pickups.";
+            if (!confirm("Create Shadowfax shipments for " + eligible.length + " order(s)" + (eligible.length < ids.length ? " (" + (ids.length - eligible.length) + " selected order(s) are skipped)" : "") + "?\n\n" + warn)) return;
+            const btn = document.getElementById('orders-ship-btn');
+            btn.disabled = true;
+            let done = 0; const failed = [];
+            for (const o of eligible) {
+                try { await adminCall('createShipment', { orderId: o.id }); done++; selectedOrders.delete(o.id); }
+                catch (err) { failed.push(o.id + ": " + err.message); }
+            }
+            updateSelectionUI();
+            alert(done + " shipment(s) created." + (failed.length ? "\n\nNot created:\n" + failed.slice(0, 6).join("\n") + (failed.length > 6 ? "\n...and " + (failed.length - 6) + " more" : "") : ""));
+        }
+
+        async function cancelShipment(id) {
+            if (!confirm("Cancel the Shadowfax shipment for " + id + "?\n\nBefore pickup it is cancelled at once. After pickup, Shadowfax routes the parcel back to you.\n\nThe customer's refund is NOT automatic (use the Cashfree dashboard).")) return;
+            try {
+                const r = await adminCall('cancelShipment', { orderId: id });
+                alert("Done. Order status: " + r.status);
+            } catch (err) { alert("Could not cancel:\n\n" + err.message); }
+        }
+
+        async function refreshShipment(id) {
+            try {
+                const r = await adminCall('refreshShipment', { orderId: id });
+                alert("Shadowfax says: " + r.status);
+            } catch (err) { alert("Could not refresh:\n\n" + err.message); }
+        }
+
+        function updateOrderStatus(docId, selectEl) {
+            const newStatus = selectEl.value;
+            if (['Rejected', 'Cancelled'].includes(newStatus)) {
+                if (!confirm("Mark this order as " + newStatus + "?\n\nThe customer has already paid. The refund is NOT automatic, please refund in the Cashfree dashboard.")) {
+                    selectEl.value = selectEl.getAttribute('data-prev') || '';
+                    return;
+                }
+            }
+            selectEl.setAttribute('data-prev', newStatus);
             db.collection("orders").doc(docId).update({ orderStatus: newStatus, status: newStatus })
             .then(() => console.log("Status updated"))
             .catch(err => alert("Error: " + err.message));
         }
+
 
         function saveTracking(docId) {
             const trackingVal = document.getElementById(`track-${docId}`).value;
@@ -502,7 +631,7 @@
 
         // ---------------- CSV: sample, export, upload ----------------
         const CSV_COLUMNS = [
-            "id", "name", "sku", "category", "price", "mrp", "rrp", "taxPercent", "stock",
+            "id", "name", "sku", "category", "price", "mrp", "rrp", "taxPercent", "hsn", "stock",
             "weight", "origin", "image_url", "rank", "show_in_carousel", "carousel_rank",
             "product_description", "seo_text", "Meta_title", "Meta_description"
         ];
@@ -529,9 +658,9 @@
         function downloadSampleCSV() {
             const rows = [
                 CSV_COLUMNS,
-                ["SAMPLE_001", "Mithila Makhana 250g", "SAMPLE_001", "Makhana", 299, 349, 349, 12, 50, "250g", "India",
+                ["SAMPLE_001", "Mithila Makhana 250g", "SAMPLE_001", "Makhana", 299, 349, 349, 12, "", 50, "250g", "India",
                  "https://example.com/makhana.jpg", 1, "TRUE", 1, "Handpicked premium fox nuts from Mithila.", "", "Buy Mithila Makhana Online", "Premium Mithila makhana, delivered fresh."],
-                ["SAMPLE_002", "Katarni Poha 500g", "SAMPLE_002", "Poha", 120, 140, 140, 5, 80, "500g", "India",
+                ["SAMPLE_002", "Katarni Poha 500g", "SAMPLE_002", "Poha", 120, 140, 140, 5, "", 80, "500g", "India",
                  "https://example.com/poha.jpg", 2, "FALSE", 0, "Fragrant Katarni poha from Bihar.", "", "Buy Katarni Poha Online", "Authentic Katarni poha."]
             ];
             downloadCSVFile("lovelybites-products-sample.csv", rows);
@@ -547,7 +676,7 @@
                     const p = doc.data();
                     rows.push([
                         doc.id, p.name || "", p.sku || "", p.category || "", p.price ?? "", p.mrp ?? "", p.rrp ?? "",
-                        p.taxPercent ?? "", p.stock ?? "", p.weight || "", p.origin || "", p.image_url || "",
+                        p.taxPercent ?? "", p.hsn || "", p.stock ?? "", p.weight || "", p.origin || "", p.image_url || "",
                         Number(p.rank) > 0 ? Number(p.rank) : 0, p.showInCarousel === true ? "TRUE" : "FALSE",
                         Number(p.carouselRank) > 0 ? Number(p.carouselRank) : 0,
                         p.product_description || "", p.seo_text || "", p.Meta_title || "", p.Meta_description || ""
@@ -653,6 +782,7 @@
                     num("mrp", "mrp", {});
                     num("rrp", "rrp", {});
                     num("taxpercent", "taxPercent", { max: 100 });
+                    txt("hsn", "hsn");
                     num("stock", "stock", { int: true });
                     num("rank", "rank", { int: true });
                     num("carousel_rank", "carouselRank", { int: true });
@@ -727,7 +857,7 @@
             });
             if (tab === 'offers') { loadOffer(); loadOfferStats(); }
             if (tab === 'email') loadEmailTab();
-            if (tab === 'reports') initReportDates();
+            if (tab === 'reports') { initReportDates(); loadCourierSettings(); }
         }
 
         // Calls the secure server tool (only admins listed in the "admins" collection are allowed in)
@@ -751,6 +881,7 @@
             const n = selectedOrders.size;
             document.getElementById('orders-selected-count').innerText = n + " selected";
             document.getElementById('orders-delete-btn').disabled = n === 0;
+            document.getElementById('orders-ship-btn').disabled = n === 0;
             const all = document.getElementById('orders-select-all');
             all.checked = shownOrders.length > 0 && shownOrders.every(o => selectedOrders.has(o.id));
         }
@@ -895,7 +1026,7 @@
         const istText = (d) => d.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
         const istDay = (d) => d.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
         const isPaidOrder = (o) => ['PAID', 'SUCCESS'].includes(String(o.paymentStatus || '').toUpperCase());
-        const isCounted = (o) => isPaidOrder(o) && String(o.orderStatus || o.status || '').toLowerCase() !== 'cancelled';
+        const isCounted = (o) => isPaidOrder(o) && !['cancelled', 'returned', 'rejected', 'lost in transit'].includes(String(o.orderStatus || o.status || '').toLowerCase());
         const orderDate = (o) => (o.createdAt && o.createdAt.toDate) ? o.createdAt.toDate() : null;
         const num2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 
@@ -1077,6 +1208,172 @@
                 alert("Saved.");
                 loadEmailTab();
             } catch (err) { alert("Could not save: " + err.message); }
+        }
+
+
+        /* ---------------- courier file (Shadowfax "Forward Marketplace RTS" template) ---------------- */
+        const SHADOWFAX_HEADERS = ["Order Id", "AWB", "Pickup type", "Pickup Name", "Pickup Contact", "Pickup Address Line 1", "Pickup Address Line 2", "Pickup City", "Pickup State", "Pickup Pincode", "Customer Name", "Customer Contact", "Alternate Customer Contact", "Customer Address Line 1", "Customer Address Line 2", "Customer City", "Customer State", "Customer Pincode", "Promised Delivery Date", "Quantity", "Actual Weight", "Volumetric Weight", "Declared Value", "Total Amount", "Cod Amount", "SKU", "Product Name", "Price", "Category", "Brand", "Seller Name", "Seller Address", "Seller State", "GSTIN Number", "HSN Code", "Invoice No", "SGST", "IGST", "CGST", "Total Tax", "Delivery Type", "Remarks", "Return Name", "Return Address Line 1", "Return Address Line 2", "Return City", "Return State", "Return Pincode", "Return Contact", "E-Way Bill", "Order Service", "Reseller Name"];
+        const COURIER_DEFAULTS = {
+            name: "Lovely Bites", contact: "9546773070", line1: "Shiv Kala Bhawan", line2: "Maharshi Menhi Nagar",
+            city: "Madhepura", state: "Bihar", pin: "852113", days: 7, weightDefault: 250, weightPack: 50, weightUnit: "g",
+            category: "Food", hsn: "", remarks: "Food item"
+        };
+        const SELLER_INFO_JS = { name: "Lovely Bites", gstin: "10JQBPK5246N1ZO", address: "Shiv Kala Bhawan, Maharshi Menhi Nagar, Madhepura, Bihar 852113" };
+
+        function courierFormValues() {
+            const v = (id) => document.getElementById(id).value.trim();
+            return {
+                name: v('cr-name'), contact: v('cr-contact').replace(/\D/g, '').slice(-10), line1: v('cr-line1'), line2: v('cr-line2'),
+                city: v('cr-city'), state: v('cr-state'), pin: v('cr-pin').replace(/\D/g, ''),
+                days: Math.max(1, parseInt(v('cr-days'), 10) || 7),
+                weightDefault: Math.max(1, parseFloat(v('cr-weight-default')) || 250),
+                weightPack: Math.max(0, parseFloat(v('cr-weight-pack')) || 0),
+                weightUnit: document.getElementById('cr-weight-unit').value === 'kg' ? 'kg' : 'g',
+                category: v('cr-category') || 'Food', hsn: v('cr-hsn'), remarks: v('cr-remarks'),
+                mode: document.getElementById('cr-mode').value === 'production' ? 'production' : 'staging'
+            };
+        }
+        function fillCourierForm(c) {
+            const set = (id, val) => { document.getElementById(id).value = val; };
+            set('cr-name', c.name); set('cr-contact', c.contact); set('cr-line1', c.line1); set('cr-line2', c.line2);
+            set('cr-city', c.city); set('cr-state', c.state); set('cr-pin', c.pin); set('cr-days', c.days);
+            set('cr-weight-default', c.weightDefault); set('cr-weight-pack', c.weightPack); set('cr-weight-unit', c.weightUnit);
+            set('cr-category', c.category); set('cr-hsn', c.hsn); set('cr-remarks', c.remarks); set('cr-mode', c.mode === 'production' ? 'production' : 'staging');
+        }
+        async function loadCourierSettings() {
+            try {
+                const snap = await db.collection("settings").doc("courier").get();
+                fillCourierForm(Object.assign({}, COURIER_DEFAULTS, snap.exists ? snap.data() : {}));
+            } catch (err) { fillCourierForm(COURIER_DEFAULTS); }
+        }
+        async function saveCourierSettings() {
+            const c = courierFormValues();
+            if (c.contact.length !== 10 || !/^[1-9][0-9]{5}$/.test(c.pin) || !c.line1 || !c.city || !c.state) { alert("Please fill the pickup mobile (10 digits), address, city, state and a 6-digit PIN code."); return; }
+            if (c.mode === 'production' && !confirm("Switch Shadowfax to PRODUCTION?\n\nFrom now, 'Create Shadowfax shipment' books REAL pickups using your production token.")) return;
+            try {
+                await db.collection("settings").doc("courier").set(Object.assign({}, c, { updatedAt: firebase.firestore.FieldValue.serverTimestamp() }), { merge: true });
+                document.getElementById('cr-saved').innerText = "Saved ✓";
+                loadCourierMode();
+                setTimeout(() => { document.getElementById('cr-saved').innerText = ""; }, 3000);
+            } catch (err) { alert("Could not save: " + err.message); }
+        }
+
+        // One row per order. Several products are written as "A | B | C" like the template example, one entry per unit.
+        function buildShadowfaxRows(orders, productMap, cfg, today) {
+            const rows = [];
+            const skipped = [];
+            const norm = (s) => String(s || '').toLowerCase().replace(/&/g, 'and').replace(/[^a-z]/g, '');
+            const sellerState = cfg.state;
+            const join = (list, fallback) => (list.every(x => x === '' || x == null) ? '' : list.map(x => (x === '' || x == null) ? (fallback || 'NA') : x).join(' | '));
+            const promised = new Date(today.getTime() + cfg.days * 86400000);
+            promised.setHours(20, 0, 0, 0);
+
+            orders.forEach(o => {
+                const id = o.orderId || o._id;
+                const sh = o.shipping;
+                if (!sh || !sh.pincode || !sh.city || !sh.state || !sh.line1) { skipped.push(id + " (placed before the new address form, no separate PIN / city / state)"); return; }
+                const items = Array.isArray(o.items) ? o.items : [];
+                if (!items.length) { skipped.push(id + " (no items)"); return; }
+                const total = num2(o.totalAmount || 0);
+                const gross = items.reduce((s, i) => s + (Number(i.price) || 0) * (Number(i.qty) || 0), 0);
+                const factor = gross > 0 ? total / gross : 1;
+                const interState = norm(sh.state) !== norm(sellerState);
+
+                const units = [];
+                let grams = 0;
+                items.forEach(i => {
+                    const p = productMap.get(i.id || i.productId) || {};
+                    const qty = Math.max(1, Math.round(Number(i.qty) || 1));
+                    const unitGross = num2((Number(i.price) || 0) * factor);
+                    const rate = Number(i.taxPercent) || 0;
+                    const net = rate > 0 ? num2(unitGross / (1 + rate / 100)) : unitGross;
+                    const taxRaw = num2(unitGross - net);
+                    const half = Math.floor(taxRaw * 50) / 100;            // CGST and SGST must be equal
+                    const tax = interState ? taxRaw : num2(half * 2);
+                    const unitWeight = parseFloat(p.weight) > 0 ? parseFloat(p.weight) : cfg.weightDefault;
+                    for (let k = 0; k < qty; k++) {
+                        units.push({
+                            sku: i.sku || i.id || '', name: i.productName || i.name || '', price: unitGross,
+                            category: p.category || cfg.category, hsn: p.hsn || cfg.hsn || '', tax: tax,
+                            sgst: interState ? 0 : half, cgst: interState ? 0 : half, igst: interState ? tax : 0
+                        });
+                        grams += unitWeight;
+                    }
+                });
+                grams += cfg.weightPack;
+                const weight = cfg.weightUnit === 'kg' ? Math.round(grams) / 1000 : Math.round(grams);
+                const col = (key) => join(units.map(u => u[key]));
+                const rep = (val) => units.map(() => val).join(' | ');
+                const line2 = [sh.line2, sh.landmark ? 'Landmark: ' + sh.landmark : ''].filter(Boolean).join(', ');
+
+                const r = {
+                    "Order Id": id, "AWB": "", "Pickup type": "Seller", "Pickup Name": cfg.name, "Pickup Contact": Number(cfg.contact),
+                    "Pickup Address Line 1": cfg.line1, "Pickup Address Line 2": cfg.line2, "Pickup City": cfg.city, "Pickup State": cfg.state, "Pickup Pincode": Number(cfg.pin),
+                    "Customer Name": o.customerName || '', "Customer Contact": Number(String(o.customerPhone || '').replace(/\D/g, '').slice(-10)),
+                    "Alternate Customer Contact": Number(String(o.customerPhone || '').replace(/\D/g, '').slice(-10)),
+                    "Customer Address Line 1": sh.line1, "Customer Address Line 2": line2, "Customer City": sh.city, "Customer State": sh.state, "Customer Pincode": Number(sh.pincode),
+                    "Promised Delivery Date": promised, "Quantity": units.length, "Actual Weight": weight, "Volumetric Weight": weight,
+                    "Declared Value": total, "Total Amount": total, "Cod Amount": 0,
+                    "SKU": col('sku'), "Product Name": col('name'), "Price": col('price'), "Category": col('category'), "Brand": SELLER_INFO_JS.name,
+                    "Seller Name": rep(SELLER_INFO_JS.name), "Seller Address": rep(SELLER_INFO_JS.address), "Seller State": rep(cfg.state), "GSTIN Number": rep(SELLER_INFO_JS.gstin),
+                    "HSN Code": col('hsn'), "Invoice No": rep(o.zohoInvoiceNumber || ''), "SGST": col('sgst'), "IGST": col('igst'), "CGST": col('cgst'), "Total Tax": col('tax'),
+                    "Delivery Type": "Prepaid", "Remarks": cfg.remarks, "Return Name": cfg.name, "Return Address Line 1": cfg.line1, "Return Address Line 2": cfg.line2,
+                    "Return City": cfg.city, "Return State": cfg.state, "Return Pincode": Number(cfg.pin), "Return Contact": Number(cfg.contact),
+                    "E-Way Bill": "", "Order Service": "Regular", "Reseller Name": ""
+                };
+                rows.push(SHADOWFAX_HEADERS.map(hd => (r[hd] === undefined || r[hd] === null) ? '' : r[hd]));
+            });
+            return { rows: rows, skipped: skipped };
+        }
+
+        function fmtDateTime(d) {
+            const z = n => String(n).padStart(2, '0');
+            return d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate()) + " " + z(d.getHours()) + ":" + z(d.getMinutes());
+        }
+
+        async function downloadCourierFile() {
+            const status = document.getElementById('cr-status-msg');
+            try {
+                const cfg = courierFormValues();
+                if (cfg.contact.length !== 10 || !/^[1-9][0-9]{5}$/.test(cfg.pin) || !cfg.line1 || !cfg.city || !cfg.state) { alert("Please check the courier settings below (pickup mobile, address, city, state, PIN)."); return; }
+                status.innerText = "Preparing...";
+                const wanted = document.getElementById('cr-status').value === 'both' ? ['placed', 'processing'] : ['placed'];
+                const all = await fetchOrdersInRange();
+                const orders = all.filter(o => isPaidOrder(o) && wanted.includes(String(o.orderStatus || o.status || '').toLowerCase()));
+                if (orders.length === 0) { status.innerText = ""; alert("There are no matching orders in these dates."); return; }
+
+                const productMap = new Map();
+                (await db.collection("products").get()).forEach(d => productMap.set(d.id, d.data()));
+
+                const built = buildShadowfaxRows(orders.slice().reverse(), productMap, cfg, new Date());
+                if (built.skipped.length) alert("These orders were left out:\n\n" + built.skipped.join("\n"));
+                if (built.rows.length === 0) { status.innerText = ""; return; }
+
+                const stamp = ymd(new Date());
+                const aoa = [SHADOWFAX_HEADERS].concat(built.rows);
+                if (window.XLSX) {
+                    const ws = XLSX.utils.aoa_to_sheet(aoa, { cellDates: true });
+                    const wb = XLSX.utils.book_new();
+                    XLSX.utils.book_append_sheet(wb, ws, "Orders");
+                    XLSX.writeFile(wb, "shadowfax-forward-orders-" + stamp + ".xlsx", { cellDates: true });
+                } else {
+                    const csvRows = aoa.map(r => r.map(c => (c instanceof Date ? fmtDateTime(c) : c)));
+                    downloadCSVFile("shadowfax-forward-orders-" + stamp + ".csv", csvRows);
+                    alert("The Excel maker could not load, so a CSV file was made instead. Open it in Excel and Save As .xlsx before uploading.");
+                }
+                status.innerText = "Downloaded " + built.rows.length + " order(s).";
+
+                if (confirm("Mark these " + built.rows.length + " order(s) as Processing (sent to courier)?\n\nThey will not appear in the next 'New orders' file.")) {
+                    const sentIds = new Set(built.rows.map(r => String(r[0])));
+                    const targets = orders.filter(o => sentIds.has(String(o.orderId || o._id)) && String(o.orderStatus || '').toLowerCase() === 'placed');
+                    for (let i = 0; i < targets.length; i += 400) {
+                        const batch = db.batch();
+                        targets.slice(i, i + 400).forEach(o => batch.update(db.collection("orders").doc(o._id), { orderStatus: "Processing", status: "Processing" }));
+                        await batch.commit();
+                    }
+                    status.innerText = "Downloaded " + built.rows.length + " order(s) and marked as Processing.";
+                }
+            } catch (err) { status.innerText = ""; alert("Could not make the courier file: " + err.message); }
         }
 
         function adminLogout() {

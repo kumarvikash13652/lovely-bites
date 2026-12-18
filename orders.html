@@ -173,11 +173,17 @@ const trackingVal = order.trackingInfo || order.tracking || order.awb || '';
 // Tracking Section HTML
 let trackingHTML = '';
 if (trackingVal) {
-const isUrl = trackingVal.startsWith('http');
+const isUrl = /^https?:\/\//i.test(trackingVal);
+const eta = order.courierPromisedDelivery ? new Date(order.courierPromisedDelivery) : null;
+const etaText = eta && !isNaN(eta) && !['Delivered', 'Cancelled', 'Returned'].includes(currentStatus)
+? ' <span style="color:#555;">· Expected by ' + eta.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' }) + '</span>' : '';
+const courierLine = order.courierStatusText
+? `<div style="margin-top:4px;color:#333;">🚚 ${esc(order.courierStatusText)}${order.courierLocation ? ' · ' + esc(order.courierLocation) : ''}${etaText}</div>` : '';
 trackingHTML = `
 <div style="margin-top: 8px; padding: 6px 10px; background: #eef2ff; border-radius: 6px; font-size: 0.85rem;">
 <strong>📦 AWB / Tracking:</strong>
-${isUrl ? `<a href="${trackingVal}" target="_blank" style="color: var(--brand-blue); text-decoration: underline;">${trackingVal}</a>` : `<span style="font-family: monospace; color: #333;">${trackingVal}</span>`}
+${isUrl ? `<a href="${esc(trackingVal)}" target="_blank" rel="noopener" style="color: var(--brand-blue); text-decoration: underline;">${esc(trackingVal)}</a>` : `<span style="font-family: monospace; color: #333;">${esc(trackingVal)}</span>`}
+${courierLine}
 </div>
 `;
 }
