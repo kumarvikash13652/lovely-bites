@@ -250,6 +250,10 @@ async function downloadOrderPdfInvoice(orderId) {
         : "";
 
     const discountNum = invRound2(order.discountAmount || 0);
+    const saleNum = invRound2(order.categoryDiscountAmount || 0);
+    const saleLineHtml = saleNum > 0
+        ? `<div class="summary-line"><span>Sale discount (category offer):</span><span>-₹${saleNum.toFixed(2)}</span></div>`
+        : "";
     const couponLineHtml = discountNum > 0
         ? `<div class="summary-line"><span>Coupon ${escapeInvoiceText(order.couponCode || "")} (${escapeInvoiceText(order.couponPercent || "")}% OFF):</span><span>-₹${discountNum.toFixed(2)}</span></div>
       <div style="font-size:11px;color:#777;margin-bottom:6px;">Item amounts above are after this discount.</div>`
@@ -340,6 +344,7 @@ async function downloadOrderPdfInvoice(orderId) {
     </table>
 
     <div class="summary-box">
+      ${saleLineHtml}
       ${couponLineHtml}
       <div class="summary-line"><span>Taxable Amount:</span><span>₹${finalTaxableAmount.toFixed(2)}</span></div>
       <div class="summary-line"><span>CGST:</span><span>₹${finalCgstAmount.toFixed(2)}</span></div>

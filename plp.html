@@ -87,6 +87,11 @@
         
         .btn-add-cart { background: var(--brand-blue); color: white; border: none; padding: 8px 16px; border-radius: 20px; font-weight: 700; font-size: 0.85rem; cursor: pointer; transition: 0.3s; }
         .btn-add-cart:hover { background: #003d7a; }
+            .cat-chips { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 16px; margin-bottom: 4px; -webkit-overflow-scrolling: touch; }
+        .cat-chip { white-space: nowrap; border: 1.5px solid #e5e7eb; background: #fff; border-radius: 999px; padding: 8px 18px; font-weight: 700; font-size: 0.88rem; cursor: pointer; font-family: inherit; color: var(--text-dark); }
+        .cat-chip.active { background: var(--brand-red); border-color: var(--brand-red); color: #fff; }
+        .off-badge { position: absolute; top: 10px; left: 10px; background: #1a7f37; color: #fff; font-size: 11px; font-weight: 800; padding: 4px 9px; border-radius: 4px; z-index: 1; }
+        .price-old { color: #999; text-decoration: line-through; font-size: 0.85rem; font-weight: 600; margin-right: 6px; }
     </style>
 </head>
 <body>
@@ -95,6 +100,7 @@
 <script src="site-layout.js"></script>
 
 <main class="main-wrapper">
+    <div class="cat-chips" id="cat-chips"></div>
     <!-- Filter Controls -->
     <div class="filters-container">
         <div class="filter-group">
@@ -141,46 +147,77 @@ let currentUser = null;
         fetchProducts();
     });
 
+    let catInfo = { list: [], byKey: {}, configured: false };
+    const ORIGINAL_TITLE = document.title;
+
+    function htmlEsc(value) {
+        return String(value ?? "").replace(/[&<>"']/g, function (ch) {
+            return { "&": "\x26amp;", "<": "\x26lt;", ">": "\x26gt;", '"': "\x26quot;", "'": "\x26#39;" }[ch];
+        });
+    }
+
     async function fetchProducts() {
         const gridContainer = document.getElementById('products-grid-container');
         const categorySelect = document.getElementById('category-filter');
+        // keep what the customer chose (or the ?category= link) when the list is reloaded
+        const keep = categorySelect.value && categorySelect.value !== 'all'
+            ? categorySelect.value
+            : (new URLSearchParams(window.location.search).get('category') || 'all');
 
         try {
-            const snapshot = await firebase.firestore().collection("products").get();
+            const [snapshot, cats] = await Promise.all([
+                firebase.firestore().collection("products").get(),
+                LB.loadCategories()
+            ]);
+            catInfo = cats;
             if (snapshot.empty) {
                 gridContainer.innerHTML = "<p style='grid-column: 1/-1; text-align: center; padding: 40px;'>Koi product nahi mila database me.</p>";
                 return;
             }
 
             allProducts = [];
-            let categoriesSet = new Set();
+            const counts = {};
+            const legacyNames = {};
 
             snapshot.forEach(doc => {
                 const data = doc.data();
-                
+
                 let stockVal = 10;
                 if (data.stock !== undefined && data.stock !== null) {
                     stockVal = Number(data.stock);
                 } else if (data.quantity !== undefined && data.quantity !== null) {
                     stockVal = Number(data.quantity);
                 }
-
                 if (stockVal <= 0) {
-                    return; 
+                    return;
                 }
 
-                const product = {
+                const rawCategory = String(data.category || data.type || "General").trim();
+                const slug = LB.catKey(rawCategory);
+                const cat = catInfo.byKey[slug];
+                // once categories are set up in admin, only categories ticked "show on shop" are listed
+                if (catInfo.configured && !(cat && cat.visible)) {
+                    return;
+                }
+
+                const listPrice = Number(data.price || data.amount || 0);
+                const sale = LB.salePrice({ price: listPrice, category: rawCategory }, catInfo);
+
+                allProducts.push({
                     id: doc.id,
                     productName: data.productName || data.name || "Lovely Bites Product",
-                    category: data.category || data.type || "General",
-                    price: Number(data.price || data.amount || 0),
+                    category: cat ? cat.name : rawCategory,
+                    catSlug: slug,
+                    price: sale.price,
+                    listPrice: listPrice,
+                    discountPercent: sale.percent,
                     weight: data.weight || "N/A",
                     imageUrl: data.image_url || data.imageUrl || data.image || 'https://i.ibb.co/mFyGcMzs/Whats-App-Image-2026-04-21-at-12-22-57-removebg-preview.png',
                     stock: stockVal,
                     rank: Number(data.rank) > 0 ? Number(data.rank) : 0
-                };
-                allProducts.push(product);
-                categoriesSet.add(product.category);
+                });
+                counts[slug] = (counts[slug] || 0) + 1;
+                legacyNames[slug] = rawCategory;
             });
 
             // Order set from admin: Shop Rank 1, 2, 3... first; unranked (0) after; then by name
@@ -191,12 +228,24 @@ let currentUser = null;
                 return String(a.productName).localeCompare(String(b.productName));
             });
 
-            categorySelect.innerHTML = '<option value="all">All Categories</option>';
-            categoriesSet.forEach(cat => {
-                categorySelect.innerHTML += `<option value="${cat}">${cat}</option>`;
-            });
+            // categories offered in the filter: the visible ones that have products (in the admin's order)
+            const options = catInfo.configured
+                ? catInfo.list.filter(c => c.visible && counts[c.slug]).map(c => ({ slug: c.slug, name: c.name }))
+                : Object.keys(counts).map(sl => ({ slug: sl, name: legacyNames[sl] })).sort((a, b) => a.name.localeCompare(b.name));
 
-            renderProducts(allProducts);
+            categorySelect.innerHTML = '<option value="all">All Categories</option>' +
+                options.map(o => `<option value="${htmlEsc(o.slug)}">${htmlEsc(o.name)}</option>`).join('');
+            categorySelect.value = options.some(o => o.slug === keep) ? keep : 'all';
+
+            const chips = document.getElementById('cat-chips');
+            chips.innerHTML = [{ slug: 'all', name: 'All' }].concat(options).map(o =>
+                `<button type="button" class="cat-chip" data-slug="${htmlEsc(o.slug)}">${htmlEsc(o.name)}</button>`).join('');
+            chips.querySelectorAll('.cat-chip').forEach(btn => btn.addEventListener('click', () => {
+                categorySelect.value = btn.getAttribute('data-slug');
+                filterProducts();
+            }));
+
+            filterProducts();
 
         } catch (e) {
             console.error("Error fetching products:", e);
@@ -214,20 +263,25 @@ let currentUser = null;
         let html = '';
         products.forEach(p => {
             let stockBadgeHtml = (p.stock < 10) ? `<div class="stock-badge few-left">Few left</div>` : '';
+            let offBadgeHtml = p.discountPercent > 0 ? `<div class="off-badge">${p.discountPercent}% OFF</div>` : '';
+            let priceHtml = p.discountPercent > 0
+                ? `<div class="product-price"><span class="price-old">₹${p.listPrice}</span>₹${p.price}</div>`
+                : `<div class="product-price">₹${p.price}</div>`;
             let btnAction = `<button class="btn-add-cart" onclick="addToCart('${p.id}', '${escapeHtml(p.productName)}', ${p.price})">Add to Cart</button>`;
 
             html += `
                 <div class="product-card">
                     <div class="product-img-box">
+                        ${offBadgeHtml}
                         ${stockBadgeHtml}
-                        <img src="${p.imageUrl}" alt="${p.productName}">
+                        <img src="${p.imageUrl}" alt="${htmlEsc(p.productName)}">
                     </div>
                     <div class="product-content">
-                        <span class="product-cat">${p.category}</span>
-                        <a href="product-detail.html?id=${p.id}" class="product-title">${p.productName}</a>
-                        <div class="product-weight">⚖️ ${p.weight}</div>
+                        <span class="product-cat">${htmlEsc(p.category)}</span>
+                        <a href="product-detail.html?id=${p.id}" class="product-title">${htmlEsc(p.productName)}</a>
+                        <div class="product-weight">⚖️ ${htmlEsc(p.weight)}</div>
                         <div class="product-footer">
-                            <div class="product-price">₹${p.price}</div>
+                            ${priceHtml}
                             ${btnAction}
                         </div>
                     </div>
@@ -275,7 +329,7 @@ let currentUser = null;
         const selectedPrice = document.getElementById('price-filter').value;
 
         let filtered = allProducts.filter(p => {
-            let matchCat = (selectedCat === 'all' || p.category === selectedCat);
+            let matchCat = (selectedCat === 'all' || p.catSlug === selectedCat);
             let matchPrice = true;
             if (selectedPrice === 'low') matchPrice = (p.price < 300);
             else if (selectedPrice === 'mid') matchPrice = (p.price >= 300 && p.price <= 600);
@@ -283,6 +337,18 @@ let currentUser = null;
 
             return matchCat && matchPrice;
         });
+
+        // chips follow the dropdown; the address becomes a shareable link like plp.html?category=nuts
+        document.querySelectorAll('#cat-chips .cat-chip').forEach(btn => {
+            btn.classList.toggle('active', btn.getAttribute('data-slug') === selectedCat);
+        });
+        try {
+            const url = new URL(window.location.href);
+            if (selectedCat === 'all') url.searchParams.delete('category'); else url.searchParams.set('category', selectedCat);
+            history.replaceState(null, '', url);
+        } catch (e) { /* ignore */ }
+        const chosen = (catInfo.byKey[selectedCat] || {}).name;
+        document.title = chosen ? chosen + " | Buy Online | Lovely Bites" : ORIGINAL_TITLE;
 
         renderProducts(filtered);
     }

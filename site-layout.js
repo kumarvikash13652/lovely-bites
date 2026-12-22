@@ -58,8 +58,58 @@
     else fn();
   }
 
+  /* ---------- Categories and sale prices (shared by shop, product page, home page) ---------- */
+  function catKey(name) {
+    return String(name || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  }
+  var catsPromise = null;
+  function loadCategories() {
+    if (catsPromise) return catsPromise;
+    catsPromise = new Promise(function (resolve) {
+      var tries = 0;
+      function empty() { return { list: [], byKey: {}, configured: false }; }
+      function go() {
+        if (!window.firebase || !firebase.apps || !firebase.apps.length) {
+          if (++tries > 40) { resolve(empty()); return; }
+          setTimeout(go, 150);
+          return;
+        }
+        firebase.firestore().collection("categories").get().then(function (snap) {
+          var list = [];
+          snap.forEach(function (d) {
+            var c = d.data() || {};
+            list.push({
+              slug: d.id, name: String(c.name || d.id), visible: c.visible === true, position: Number(c.position) || 0,
+              discountEnabled: c.discountEnabled === true,
+              discountPercent: Math.min(90, Math.max(0, Number(c.discountPercent) || 0))
+            });
+          });
+          list.sort(function (a, b) {
+            var pa = a.position > 0 ? a.position : 1e9, pb = b.position > 0 ? b.position : 1e9;
+            return pa !== pb ? pa - pb : a.name.localeCompare(b.name);
+          });
+          var byKey = {};
+          list.forEach(function (c) { byKey[c.slug] = c; });
+          resolve({ list: list, byKey: byKey, configured: list.length > 0 });
+        }).catch(function () { resolve(empty()); });
+      }
+      go();
+    });
+    return catsPromise;
+  }
+  // product = { price, category }; cats = what loadCategories() gave. The server works out the same price again at payment.
+  function salePrice(product, cats) {
+    var list = Number(product.price) || 0;
+    var cat = cats && cats.byKey ? cats.byKey[catKey(product.category)] : null;
+    var pct = cat && cat.discountEnabled && cat.discountPercent > 0 ? cat.discountPercent : 0;
+    var price = pct > 0 ? Math.round((list * (100 - pct) / 100 + Number.EPSILON) * 100) / 100 : list;
+    if (price < 0.01) price = list;
+    return { price: price, listPrice: list, percent: pct };
+  }
+
   /* Public helpers (also used by page scripts) */
   window.LB = {
+    catKey: catKey, loadCategories: loadCategories, salePrice: salePrice,
     getUser: function () { return state.user; },
     onAuth: function (cb) { state.authCallbacks.push(cb); if (state.user !== null) cb(state.user); },
     track: function (name, params) { try { window.gtag("event", name, params || {}); } catch (e) {} },

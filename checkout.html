@@ -59,6 +59,7 @@
         .coupon-suggest { margin-top: 8px; background: #fff; border: 1px solid #f0b44c; color: var(--text-dark); border-radius: 20px; padding: 7px 14px; font-weight: 700; font-size: 0.85rem; cursor: pointer; font-family: inherit; }
         .summary-line { display: flex; justify-content: space-between; margin-top: 10px; color: #555; }
         .summary-discount { color: #1a7f37; font-weight: 700; }
+        .sale-tag { background: #1a7f37; color: #fff; font-size: 0.7rem; font-weight: 800; padding: 2px 7px; border-radius: 4px; vertical-align: middle; }
         .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
         @media (max-width: 560px) { .form-row { grid-template-columns: 1fr; gap: 0; } }
         .form-control[readonly] { background: #f6f6f6; color: #666; }
@@ -146,7 +147,9 @@
             <p id="coupon-msg" class="coupon-msg" role="status"></p>
             <button type="button" id="coupon-suggest" class="coupon-suggest" hidden></button>
         </div>
+        <p id="stock-note" class="coupon-msg err" hidden></p>
         <div class="summary-line"><span>Subtotal</span><span id="summary-subtotal">₹0</span></div>
+        <div class="summary-line summary-discount" id="summary-saved-row" hidden><span>You save on sale items</span><span id="summary-saved">₹0</span></div>
         <div class="summary-line summary-discount" id="summary-discount-row" hidden><span>Discount <span id="summary-discount-code"></span></span><span id="summary-discount">-₹0</span></div>
         <div class="summary-total"><span>Total Amount:</span><span id="summary-grand-total">₹0</span></div>
     </div>
@@ -170,27 +173,20 @@ let currentUser = null;
     let cartItemsArray = [];
     let grandTotalAmount = 0;
     const cashfree = Cashfree({ mode: "production" });
-    let cartSubtotal = 0;
-    let appliedCoupon = null; // { code, percent, minOrder }
+    let cartSubtotal = 0;      // what the shop will charge for the items (category sale prices included)
+    let cartSavings = 0;       // saved through category discounts
+    let appliedCoupon = null;  // { code, kind, percent, discount, appliesTo }
 
     function round2(n) { return Math.round((Number(n) + Number.EPSILON) * 100) / 100; }
     function money(n) { return "₹" + round2(n).toFixed(2).replace(/\.00$/, ""); }
 
-    // Shows subtotal, discount and total. The server works out the real amount again when you pay.
+    // Shows subtotal, discount and total. Every number comes from the server (it works them out again when you pay).
     function renderTotals() {
-        let discount = 0;
-        const msg = document.getElementById('coupon-msg');
-        if (appliedCoupon && cartSubtotal > 0) {
-            if (cartSubtotal < appliedCoupon.minOrder) {
-                msg.className = 'coupon-msg err';
-                msg.innerText = "Add " + money(appliedCoupon.minOrder - cartSubtotal) + " more to use this code.";
-            } else {
-                discount = round2(cartSubtotal * appliedCoupon.percent / 100);
-                msg.className = 'coupon-msg ok';
-                msg.innerText = "✅ " + appliedCoupon.percent + "% OFF applied";
-            }
-        }
+        const discount = appliedCoupon ? round2(appliedCoupon.discount) : 0;
         document.getElementById('summary-subtotal').innerText = money(cartSubtotal);
+        const saved = document.getElementById('summary-saved-row');
+        saved.hidden = !(cartSavings > 0);
+        document.getElementById('summary-saved').innerText = money(cartSavings);
         const row = document.getElementById('summary-discount-row');
         row.hidden = !(discount > 0);
         document.getElementById('summary-discount-code').innerText = appliedCoupon ? "(" + appliedCoupon.code + ")" : "";
@@ -205,6 +201,10 @@ let currentUser = null;
         msg.className = 'coupon-msg ' + (ok ? 'ok' : 'err');
     }
 
+    function couponAppliedMessage(c) {
+        return "✅ " + c.percent + "% OFF on " + c.appliesTo + " applied (-" + money(c.discount) + ")";
+    }
+
     async function applyCoupon(codeFromSuggestion) {
         const input = document.getElementById('coupon-input');
         const btn = document.getElementById('coupon-apply-btn');
@@ -216,11 +216,12 @@ let currentUser = null;
         const r = await callFunction("validateCoupon", { code: code });
         btn.disabled = false;
         if (r.ok && r.data && r.data.success) {
-            appliedCoupon = { code: r.data.code, percent: r.data.percent, minOrder: r.data.minOrder || 0 };
+            appliedCoupon = { code: r.data.code, kind: r.data.kind, percent: r.data.percent, discount: r.data.discountAmount, appliesTo: r.data.appliesTo || "your order" };
             input.value = r.data.code;
             input.disabled = true;
             btn.innerText = "Remove";
             document.getElementById('coupon-suggest').hidden = true;
+            setCouponMsg(couponAppliedMessage(appliedCoupon), true);
         } else {
             appliedCoupon = null;
             setCouponMsg((r.data && r.data.message) || "This code could not be applied.", false);
@@ -228,14 +229,26 @@ let currentUser = null;
         renderTotals();
     }
 
-    function removeCoupon() {
+    function removeCoupon(message) {
         appliedCoupon = null;
         const input = document.getElementById('coupon-input');
         input.disabled = false;
         input.value = "";
         document.getElementById('coupon-apply-btn').innerText = "Apply";
-        document.getElementById('coupon-msg').innerText = "";
+        if (message) setCouponMsg(message, false); else document.getElementById('coupon-msg').innerText = "";
         renderTotals();
+    }
+
+    // When the cart changes, the discount of an applied code is worked out again by the server.
+    async function recheckCoupon() {
+        if (!appliedCoupon) return;
+        const r = await callFunction("validateCoupon", { code: appliedCoupon.code });
+        if (r.ok && r.data && r.data.success) {
+            appliedCoupon.discount = r.data.discountAmount;
+            setCouponMsg(couponAppliedMessage(appliedCoupon), true);
+        } else {
+            removeCoupon((r.data && r.data.message) || "The code no longer applies to this cart.");
+        }
     }
 
     async function loadCouponSuggestion() {
@@ -279,53 +292,86 @@ let currentUser = null;
         await batch.commit();
     }
 
+    function renderCheckoutItems(list) {
+        const itemsContainer = document.getElementById('checkout-items-list');
+        itemsContainer.innerHTML = list.map(it => {
+            const lineTotal = round2(it.price * it.qty);
+            const onSale = it.listPrice && it.listPrice > it.price;
+            return `
+                <div class="cart-item-row">
+                    <div>
+                        <strong>${escapeHtml(it.productName)}</strong>${onSale ? ` <span class="sale-tag">${it.categoryDiscountPercent}% OFF</span>` : ''}<br>
+                        <span style="font-size: 0.85rem; color: #666;">${onSale ? `<s style="color:#999;">₹${it.listPrice}</s> ` : ''}₹${it.price} x ${it.qty} = <strong>${money(lineTotal)}</strong></span>
+                        <div class="item-controls">
+                            <button type="button" class="qty-mini-btn" onclick="updateCartItemQty('${it.id}', ${it.qty - 1})">-</button>
+                            <span style="font-weight:bold; font-size:14px;">${it.qty}</span>
+                            <button type="button" class="qty-mini-btn" onclick="updateCartItemQty('${it.id}', ${it.qty + 1})">+</button>
+                            <button type="button" class="delete-btn" onclick="updateCartItemQty('${it.id}', 0)">Delete</button>
+                        </div>
+                    </div>
+                    <div style="font-weight: bold; color: var(--brand-red);">${money(lineTotal)}</div>
+                </div>`;
+        }).join('');
+    }
+
+    let quoteTimer = null;
+    function scheduleQuote() {
+        clearTimeout(quoteTimer);
+        quoteTimer = setTimeout(refreshQuote, 250);
+    }
+
+    // The real prices (category discounts included) come from the server, not from the cart box in the browser.
+    async function refreshQuote() {
+        if (!currentUser || cartItemsArray.length === 0) return;
+        try {
+            const r = await callFunction("cartQuote", {});
+            if (r.ok && r.data && r.data.success) {
+                renderCheckoutItems(r.data.items);
+                cartSubtotal = r.data.subtotal;
+                cartSavings = r.data.categoryDiscount || 0;
+                document.getElementById('stock-note').hidden = true;
+            } else if (r.data && r.data.message) {
+                const note = document.getElementById('stock-note');
+                note.innerText = r.data.message;
+                note.hidden = false;
+            }
+        } catch (e) { /* the amounts below stay as they were */ }
+        await recheckCoupon();
+        renderTotals();
+    }
+
     function loadCartSummary(uid) {
         const itemsContainer = document.getElementById('checkout-items-list');
-        const totalSpan = document.getElementById('summary-grand-total');
 
         firebase.firestore().collection("users").doc(uid).collection("cart").onSnapshot((snapshot) => {
             cartItemsArray = [];
             let totalAmt = 0;
-            let totalQty = 0;
-            let htmlContent = "";
 
             if (snapshot.empty) {
                 itemsContainer.innerHTML = "<p>Aapka cart khaali hai!</p>";
                 cartSubtotal = 0;
+                cartSavings = 0;
+                if (appliedCoupon) removeCoupon();
                 renderTotals();
                 return;
             }
 
+            const preview = [];
             snapshot.forEach(doc => {
                 const item = doc.data();
                 const itemQty = Number(item.qty || 1);
                 const itemPrice = Number(item.price || 0);
-                const itemTotal = itemPrice * itemQty;
-                totalAmt += itemTotal;
-                totalQty += itemQty;
+                totalAmt += itemPrice * itemQty;
                 cartItemsArray.push({ id: doc.id, ...item });
-
-                htmlContent += `
-                    <div class="cart-item-row">
-                        <div>
-                            <strong>${escapeHtml(item.productName)}</strong><br>
-                            <span style="font-size: 0.85rem; color: #666;">₹${itemPrice} x ${itemQty} = <strong>₹${itemTotal}</strong></span>
-                            <div class="item-controls">
-                                <button type="button" class="qty-mini-btn" onclick="updateCartItemQty('${doc.id}', ${itemQty - 1})">-</button>
-                                <span style="font-weight:bold; font-size:14px;">${itemQty}</span>
-                                <button type="button" class="qty-mini-btn" onclick="updateCartItemQty('${doc.id}', ${itemQty + 1})">+</button>
-                                <button type="button" class="delete-btn" onclick="updateCartItemQty('${doc.id}', 0)">Delete</button>
-                            </div>
-                        </div>
-                        <div style="font-weight: bold; color: var(--brand-red);">₹${itemTotal}</div>
-                    </div>
-                `;
+                preview.push({ id: doc.id, productName: item.productName, qty: itemQty, price: itemPrice, listPrice: 0, categoryDiscountPercent: 0 });
             });
 
-            itemsContainer.innerHTML = htmlContent;
+            // show something at once, then replace it with the server's prices
+            renderCheckoutItems(preview);
             cartSubtotal = totalAmt;
+            cartSavings = 0;
             renderTotals();
-            grandTotalAmount = totalAmt;
+            scheduleQuote();
         });
     }
 

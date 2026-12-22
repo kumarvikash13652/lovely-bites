@@ -58,6 +58,7 @@
         
         .read-more-btn { background: none; border: none; color: var(--brand-blue); font-weight: 700; cursor: pointer; margin-top: 10px; padding: 0; font-size: 0.95rem; display: inline-block; }
         .read-more-btn:hover { text-decoration: underline; }
+            .pdp-offer { background: #1a7f37; color: #fff; font-weight: 800; font-size: 0.85rem; padding: 4px 10px; border-radius: 6px; }
     </style>
 </head>
 <body>
@@ -119,12 +120,20 @@ let currentUser = null;
             }
 
             const data = doc.data();
+            const catList = await LB.loadCategories();
+            const rawCategory = String(data.category || data.type || "General").trim();
+            const catDoc = catList.byKey[LB.catKey(rawCategory)];
+            const listPrice = Number(data.price || data.amount || 0);
+            const sale = LB.salePrice({ price: listPrice, category: rawCategory }, catList);
             currentProduct = {
                 id: doc.id,
                 productName: data.productName || data.name || "Lovely Bites Product",
-                category: data.category || data.type || "General",
-                price: Number(data.price || data.amount || 0),
-                mrp: Number(data.mrp || data.price || 0),
+                category: catDoc ? catDoc.name : rawCategory,
+                catSlug: LB.catKey(rawCategory),
+                price: sale.price,
+                listPrice: listPrice,
+                discountPercent: sale.percent,
+                mrp: Math.max(Number(data.mrp || data.price || 0), listPrice),
                 weight: data.weight || "N/A",
                 origin: data.origin || "India",
                 sku: data.sku || "N/A",
@@ -148,12 +157,13 @@ let currentUser = null;
                     <img src="${currentProduct.imageUrl}" alt="${currentProduct.productName}">
                 </div>
                 <div class="pdp-details">
-                    <span class="pdp-cat">${currentProduct.category}</span>
+                    <a class="pdp-cat" href="plp.html?category=${currentProduct.catSlug}" style="text-decoration:none;">${currentProduct.category}</a>
                     <h1 class="pdp-title">${currentProduct.productName}</h1>
                     
                     <div class="pdp-price-box">
                         <div class="pdp-price">₹${currentProduct.price}</div>
                         ${currentProduct.mrp > currentProduct.price ? `<div class="pdp-mrp">₹${currentProduct.mrp}</div>` : ''}
+                        ${currentProduct.discountPercent > 0 ? `<div class="pdp-offer">${currentProduct.discountPercent}% OFF</div>` : ''}
                     </div>
 
                     <div class="pdp-meta-info">

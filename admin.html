@@ -29,6 +29,7 @@
                 <nav class="space-y-2">
                     <button onclick="switchTab('orders')" id="nav-orders" class="w-full text-left px-4 py-3 rounded bg-red-600 font-semibold transition">📦 Orders Management</button>
                     <button onclick="switchTab('products')" id="nav-products" class="w-full text-left px-4 py-3 rounded hover:bg-gray-800 font-semibold transition">🛍️ Products & Inventory</button>
+                    <button onclick="switchTab('categories')" id="nav-categories" class="w-full text-left px-4 py-3 rounded hover:bg-gray-800 font-semibold transition">🏷️ Categories & Promos</button>
                     <button onclick="switchTab('offers')" id="nav-offers" class="w-full text-left px-4 py-3 rounded hover:bg-gray-800 font-semibold transition">🎁 Welcome Offer</button>
                     <button onclick="switchTab('reports')" id="nav-reports" class="w-full text-left px-4 py-3 rounded hover:bg-gray-800 font-semibold transition">📊 Reports & Customers</button>
                     <button onclick="switchTab('email')" id="nav-email" class="w-full text-left px-4 py-3 rounded hover:bg-gray-800 font-semibold transition">✉️ Bulk Email</button>
@@ -118,6 +119,7 @@
                             <thead class="bg-gray-100 text-gray-700 uppercase text-xs">
                                 <tr>
                                     <th class="p-4">ID / Name</th>
+                                    <th class="p-4">Category</th>
                                     <th class="p-4">Price (₹)</th>
                                     <th class="p-4">MRP (₹)</th>
                                     <th class="p-4">GST (%)</th>
@@ -135,6 +137,74 @@
                 </div>
             </section>
 
+
+
+            <!-- CATEGORIES & PROMOS TAB -->
+            <section id="tab-categories" class="hidden space-y-6">
+                <div>
+                    <h2 class="text-2xl font-bold text-gray-800">Categories & Promo Codes</h2>
+                    <p class="text-sm text-gray-500">Group products into categories, choose which ones show on the shop page, run a sale on a whole category, and make promo codes for chosen categories.</p>
+                </div>
+                <div id="cat-warning" class="hidden bg-yellow-50 border border-yellow-300 text-yellow-900 rounded-lg p-4 text-sm"></div>
+
+                <div class="bg-white p-6 rounded-xl shadow space-y-4">
+                    <h3 class="text-lg font-bold text-gray-800">Categories</h3>
+                    <div class="flex flex-wrap items-end gap-3">
+                        <div><label class="text-xs uppercase text-gray-500 font-semibold block mb-1">New category name</label><input id="cat-new-name" maxlength="40" class="border p-2 rounded text-sm w-56" placeholder="Example: Dry Fruits"></div>
+                        <button onclick="addCategory()" class="bg-green-600 text-white px-4 py-2 rounded font-semibold text-sm hover:bg-green-700">Add category</button>
+                        <button onclick="addSuggestedCategories()" class="bg-gray-100 border px-4 py-2 rounded font-semibold text-sm hover:bg-gray-200">Add suggested categories</button>
+                        <button onclick="importCategoriesFromProducts()" class="bg-gray-100 border px-4 py-2 rounded font-semibold text-sm hover:bg-gray-200">Import from my products</button>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full border-collapse text-left text-sm">
+                            <thead class="bg-gray-100 text-gray-700 uppercase text-xs tracking-wider">
+                                <tr>
+                                    <th class="p-3">Order</th><th class="p-3">Category</th><th class="p-3">Products</th>
+                                    <th class="p-3">Show on shop</th><th class="p-3">Sale discount on all its products</th><th class="p-3">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="cat-body" class="divide-y divide-gray-200"></tbody>
+                        </table>
+                    </div>
+                    <ul class="text-xs text-gray-500 list-disc pl-5 space-y-1">
+                        <li><b>Show on shop</b> ticked: the category and its products appear on the shop page and in its filter. Unticked: hidden (good for seasonal ones like Festivals).</li>
+                        <li><b>Sale discount</b>: the shop, product page and checkout all show and charge the reduced price. It is taken off the product's selling price.</li>
+                        <li>Once you have any category, <b>only products whose category is on this list and ticked</b> are shown. Set each product's category in the Products tab or in the CSV.</li>
+                    </ul>
+                </div>
+
+                <div class="bg-white p-6 rounded-xl shadow space-y-4">
+                    <h3 class="text-lg font-bold text-gray-800">Promo codes</h3>
+                    <p class="text-sm text-gray-500">Customers type the code at checkout. It gives a % off on the products of the categories you tick (or everything if none is ticked). It is added on top of any category sale price. Only one code can be used per order.</p>
+                    <div class="grid sm:grid-cols-4 gap-4">
+                        <div><label class="text-xs uppercase text-gray-500 font-semibold block mb-1">Code</label><input id="promo-code" maxlength="24" class="border p-2 rounded w-full text-sm uppercase" placeholder="FESTIVE10"></div>
+                        <div><label class="text-xs uppercase text-gray-500 font-semibold block mb-1">Discount %</label><input id="promo-percent" type="number" min="1" max="90" class="border p-2 rounded w-full text-sm" placeholder="10"></div>
+                        <div><label class="text-xs uppercase text-gray-500 font-semibold block mb-1">Minimum order on these products (₹)</label><input id="promo-min" type="number" min="0" class="border p-2 rounded w-full text-sm" value="0"></div>
+                        <div><label class="text-xs uppercase text-gray-500 font-semibold block mb-1">Total uses allowed (0 = no limit)</label><input id="promo-max" type="number" min="0" class="border p-2 rounded w-full text-sm" value="0"></div>
+                        <div><label class="text-xs uppercase text-gray-500 font-semibold block mb-1">Starts (optional)</label><input id="promo-start" type="date" class="border p-2 rounded w-full text-sm"></div>
+                        <div><label class="text-xs uppercase text-gray-500 font-semibold block mb-1">Ends (optional)</label><input id="promo-end" type="date" class="border p-2 rounded w-full text-sm"></div>
+                        <label class="flex items-center gap-2 text-sm font-semibold mt-5"><input id="promo-one" type="checkbox" class="w-4 h-4" checked> One use per customer</label>
+                        <label class="flex items-center gap-2 text-sm font-semibold mt-5"><input id="promo-active" type="checkbox" class="w-4 h-4" checked> Active</label>
+                    </div>
+                    <div>
+                        <label class="text-xs uppercase text-gray-500 font-semibold block mb-1">Works on these categories (tick none = all products)</label>
+                        <div id="promo-cats" class="flex flex-wrap gap-4 text-sm"></div>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <button onclick="savePromo()" class="bg-green-600 text-white px-5 py-2 rounded font-semibold text-sm hover:bg-green-700">Save promo code</button>
+                        <button onclick="clearPromoForm()" class="bg-gray-100 border px-4 py-2 rounded font-semibold text-sm hover:bg-gray-200">Clear form</button>
+                        <span id="promo-status" class="text-sm text-gray-600"></span>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full border-collapse text-left text-sm">
+                            <thead class="bg-gray-100 text-gray-700 uppercase text-xs tracking-wider">
+                                <tr><th class="p-3">Code</th><th class="p-3">Discount</th><th class="p-3">Works on</th><th class="p-3">Valid</th><th class="p-3">Used</th><th class="p-3">Status</th><th class="p-3">Action</th></tr>
+                            </thead>
+                            <tbody id="promo-body" class="divide-y divide-gray-200"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
 
             <!-- WELCOME OFFER TAB -->
             <section id="tab-offers" class="hidden space-y-6">
@@ -221,6 +291,7 @@
                     <div class="flex flex-wrap gap-3">
                         <button onclick="downloadOrdersReport()" class="bg-indigo-600 text-white px-4 py-2 rounded font-semibold text-sm hover:bg-indigo-700">⬇ Orders report (one row per order)</button>
                         <button onclick="downloadSalesByProduct()" class="bg-indigo-600 text-white px-4 py-2 rounded font-semibold text-sm hover:bg-indigo-700">⬇ Sales by product</button>
+                        <button onclick="downloadSalesByCategory()" class="bg-indigo-600 text-white px-4 py-2 rounded font-semibold text-sm hover:bg-indigo-700">⬇ Sales by category</button>
                         <button onclick="downloadSalesByDay()" class="bg-indigo-600 text-white px-4 py-2 rounded font-semibold text-sm hover:bg-indigo-700">⬇ Sales by day</button>
                     </div>
                     <p class="text-xs text-gray-500">Sales reports count only paid orders that are not Cancelled. Net sales = amount paid, after any coupon. Up to 5,000 orders per download.</p>
@@ -575,38 +646,66 @@
             return String(dx.name || "").localeCompare(String(dy.name || ""));
         }
 
+        // ---------------- categories (shared by the products table, CSV and reports) ----------------
+        function catKeyAdmin(name) {
+            return String(name || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+        }
+        let adminCategories = [];
+        let productDocs = [];
+        let promoDocs = [];
+
         // Load Products
         function loadProducts() {
-            const tbody = document.getElementById('admin-products-body');
+            loadCategoriesAdmin();
+            loadPromos();
             db.collection("products").onSnapshot(snapshot => {
-                tbody.innerHTML = "";
-                if (snapshot.empty) {
-                    tbody.innerHTML = `<tr><td colspan="8" class="p-6 text-center text-gray-500">No products found. Upload via CSV.</td></tr>`;
-                    return;
-                }
-                snapshot.docs.slice().sort(compareProductDocs).forEach(doc => {
-                    const prod = doc.data();
-                    tbody.innerHTML += `
-                        <tr class="hover:bg-gray-50">
-                            <td class="p-4">
-                                <div class="font-semibold text-gray-800">${esc(prod.name || 'Unnamed')}</div>
-                                <div class="text-xs text-gray-400">ID: ${esc(doc.id)}</div>
-                            </td>
-                            <td class="p-4">₹<input type="number" id="p-price-${doc.id}" value="${prod.price || 0}" class="border p-1 rounded w-20 text-xs"></td>
-                            <td class="p-4">₹<input type="number" id="p-mrp-${doc.id}" value="${prod.mrp || 0}" class="border p-1 rounded w-20 text-xs"></td>
-                            <td class="p-4"><input type="number" step="0.01" id="p-tax-${doc.id}" value="${prod.taxPercent ?? ''}" placeholder="GST %" class="border p-1 rounded w-16 text-xs ${prod.taxPercent === undefined || prod.taxPercent === null ? 'border-red-500' : ''}">%</td>
-                            <td class="p-4"><input type="number" id="p-stock-${doc.id}" value="${prod.stock || 0}" class="border p-1 rounded w-16 text-xs"></td>
-                            <td class="p-4"><input type="number" min="0" step="1" id="p-rank-${doc.id}" value="${Number(prod.rank) > 0 ? Number(prod.rank) : 0}" class="border p-1 rounded w-16 text-xs"></td>
-                            <td class="p-4">
-                                <label class="flex items-center gap-2 text-xs"><input type="checkbox" id="p-car-${doc.id}" ${prod.showInCarousel === true ? 'checked' : ''}> Show</label>
-                                <input type="number" min="0" step="1" id="p-carrank-${doc.id}" value="${Number(prod.carouselRank) > 0 ? Number(prod.carouselRank) : 0}" title="Carousel position (1 = first)" class="border p-1 rounded w-16 text-xs mt-1">
-                            </td>
-                            <td class="p-4">
-                                <button onclick="updateSingleProduct('${doc.id}')" class="bg-green-600 text-white px-3 py-1 rounded text-xs font-semibold hover:bg-green-700">Update</button>
-                            </td>
-                        </tr>`;
-                });
+                productDocs = snapshot.docs.slice().sort(compareProductDocs);
+                renderProductsTable();
+                renderCategoriesTab();
             });
+        }
+
+        function categoryCell(docId, current) {
+            if (adminCategories.length === 0) {
+                return `<td class="p-4"><input type="text" id="p-cat-${docId}" value="${esc(current)}" class="border p-1 rounded w-28 text-xs"></td>`;
+            }
+            const key = catKeyAdmin(current);
+            const known = adminCategories.some(c => c.slug === key);
+            return `<td class="p-4"><select id="p-cat-${docId}" class="border p-1 rounded text-xs ${known ? '' : 'border-red-500'}">
+                ${known ? '' : `<option value="" selected>${esc(current || 'No category')} (not in list)</option>`}
+                ${adminCategories.map(c => `<option value="${esc(c.name)}" ${c.slug === key ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+            </select></td>`;
+        }
+
+        function renderProductsTable() {
+            const tbody = document.getElementById('admin-products-body');
+            if (productDocs.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="9" class="p-6 text-center text-gray-500">No products found. Upload via CSV.</td></tr>`;
+                return;
+            }
+            tbody.innerHTML = productDocs.map(doc => {
+                const prod = doc.data();
+                return `
+                    <tr class="hover:bg-gray-50">
+                        <td class="p-4">
+                            <div class="font-semibold text-gray-800">${esc(prod.name || 'Unnamed')}</div>
+                            <div class="text-xs text-gray-400">ID: ${esc(doc.id)}</div>
+                        </td>
+                        ${categoryCell(doc.id, String(prod.category || ''))}
+                        <td class="p-4">₹<input type="number" id="p-price-${doc.id}" value="${prod.price || 0}" class="border p-1 rounded w-20 text-xs"></td>
+                        <td class="p-4">₹<input type="number" id="p-mrp-${doc.id}" value="${prod.mrp || 0}" class="border p-1 rounded w-20 text-xs"></td>
+                        <td class="p-4"><input type="number" step="0.01" id="p-tax-${doc.id}" value="${prod.taxPercent ?? ''}" placeholder="GST %" class="border p-1 rounded w-16 text-xs ${prod.taxPercent === undefined || prod.taxPercent === null ? 'border-red-500' : ''}">%</td>
+                        <td class="p-4"><input type="number" id="p-stock-${doc.id}" value="${prod.stock || 0}" class="border p-1 rounded w-16 text-xs"></td>
+                        <td class="p-4"><input type="number" min="0" step="1" id="p-rank-${doc.id}" value="${Number(prod.rank) > 0 ? Number(prod.rank) : 0}" class="border p-1 rounded w-16 text-xs"></td>
+                        <td class="p-4">
+                            <label class="flex items-center gap-2 text-xs"><input type="checkbox" id="p-car-${doc.id}" ${prod.showInCarousel === true ? 'checked' : ''}> Show</label>
+                            <input type="number" min="0" step="1" id="p-carrank-${doc.id}" value="${Number(prod.carouselRank) > 0 ? Number(prod.carouselRank) : 0}" title="Carousel position (1 = first)" class="border p-1 rounded w-16 text-xs mt-1">
+                        </td>
+                        <td class="p-4">
+                            <button onclick="updateSingleProduct('${doc.id}')" class="bg-green-600 text-white px-3 py-1 rounded text-xs font-semibold hover:bg-green-700">Update</button>
+                        </td>
+                    </tr>`;
+            }).join('');
         }
 
         function updateSingleProduct(docId) {
@@ -618,6 +717,8 @@
             const carouselRank = Math.max(0, parseInt(document.getElementById(`p-carrank-${docId}`).value) || 0);
             const taxRaw = document.getElementById(`p-tax-${docId}`).value;
             const updates = { price, mrp, stock, rank, showInCarousel, carouselRank };
+            const catVal = document.getElementById(`p-cat-${docId}`).value.trim();
+            if (catVal) updates.category = catVal;
             if (taxRaw !== '') {
                 const tax = parseFloat(taxRaw);
                 if (isNaN(tax) || tax < 0 || tax > 100) { alert("GST % must be between 0 and 100."); return; }
@@ -787,6 +888,13 @@
                     num("rank", "rank", { int: true });
                     num("carousel_rank", "carouselRank", { int: true });
 
+                    // categories: once the list exists, a product's category must be one of them
+                    if (!bad && data.category && adminCategories.length > 0) {
+                        const found = adminCategories.find(c => c.slug === catKeyAdmin(data.category));
+                        if (!found) bad = 'category "' + data.category + '" is not on your Categories list (add it in Categories & Promos first)';
+                        else data.category = found.name;
+                    }
+
                     const carVal = get("show_in_carousel");
                     if (carVal !== null && carVal !== "" && !bad) {
                         const v = carVal.toLowerCase();
@@ -801,7 +909,10 @@
                     if (!bad && isNew) {
                         if (!data.name || !(data.price > 0)) bad = "new product needs a name and a price above 0";
                         else {
-                            if (data.category === undefined) data.category = "General";
+                            if (data.category === undefined) {
+                                if (adminCategories.length > 0) bad = "new product needs a category from your Categories list";
+                                else data.category = "General";
+                            }
                             if (data.stock === undefined) data.stock = 0;
                             if (data.rank === undefined) data.rank = 0;
                         }
@@ -844,7 +955,7 @@
         }
 
         const FUNCTIONS_BASE = "https://us-central1-lovelybites-e4d35.cloudfunctions.net";
-        const TABS = ['orders', 'products', 'offers', 'reports', 'email'];
+        const TABS = ['orders', 'products', 'categories', 'offers', 'reports', 'email'];
         let shownOrders = [];
         const selectedOrders = new Set();
 
@@ -856,6 +967,7 @@
                 nav.classList.toggle('hover:bg-gray-800', t !== tab);
             });
             if (tab === 'offers') { loadOffer(); loadOfferStats(); }
+            if (tab === 'categories') renderCategoriesTab();
             if (tab === 'email') loadEmailTab();
             if (tab === 'reports') { initReportDates(); loadCourierSettings(); }
         }
@@ -1056,7 +1168,7 @@
 
         function downloadOrdersReport() {
             runReport("orders report", (orders) => {
-                const rows = [["Date (IST)", "Order ID", "Customer", "Mobile", "Email", "Address", "Pincode", "City", "State", "Landmark", "Items", "Units", "Items total", "Coupon", "Discount", "Total paid",
+                const rows = [["Date (IST)", "Order ID", "Customer", "Mobile", "Email", "Address", "Pincode", "City", "State", "Landmark", "Items", "Categories", "Units", "Items total (list price)", "Category sale discount", "Coupon", "Coupon discount", "Total paid",
                     "Taxable value", "CGST", "SGST", "Total GST", "Payment status", "Payment ID", "Order status", "Tracking", "Zoho invoice", "Invoice status"]];
                 orders.forEach(o => {
                     const items = Array.isArray(o.items) ? o.items : [];
@@ -1066,8 +1178,9 @@
                         d ? istText(d) : "", o.orderId || o._id, o.customerName || "", o.customerPhone || "", o.customerEmail || "", o.shippingAddress || "",
                         (o.shipping || {}).pincode || "", (o.shipping || {}).city || "", (o.shipping || {}).state || "", (o.shipping || {}).landmark || "",
                         items.map(i => (i.productName || i.name || i.id) + " x" + (i.qty || 1)).join("; "),
+                        Array.from(new Set(items.map(catOfItem))).join("; "),
                         items.reduce((s, i) => s + (Number(i.qty) || 0), 0),
-                        o.subtotalAmount ?? o.totalAmount ?? "", o.couponCode || "", o.discountAmount || 0, o.totalAmount ?? "",
+                        o.listSubtotalAmount ?? o.subtotalAmount ?? o.totalAmount ?? "", o.categoryDiscountAmount || 0, o.couponCode || "", o.discountAmount || 0, o.totalAmount ?? "",
                         tb.subtotal ?? "", tb.cgstAmount ?? "", tb.sgstAmount ?? "", tb.totalTaxAmount ?? "",
                         o.paymentStatus || "", o.paymentId || "", o.orderStatus || o.status || "", o.trackingInfo || "",
                         o.zohoInvoiceNumber || "", o.zohoInvoiceStatus || ""
@@ -1077,25 +1190,59 @@
             }, "lovelybites-orders");
         }
 
+        // category of an order line: saved on the order, or looked up from the product
+        function catOfItem(i) {
+            if (i.category) return i.category;
+            const d = productDocs.find(x => x.id === (i.id || i.productId));
+            return (d && d.data().category) || 'Uncategorised';
+        }
+
+        function salesLines(orders) {
+            const lines = [];
+            orders.filter(isCounted).forEach(o => {
+                const items = Array.isArray(o.items) ? o.items : [];
+                const gross = items.reduce((s, i) => s + (Number(i.price) || 0) * (Number(i.qty) || 0), 0);
+                const factor = gross > 0 ? (Number(o.totalAmount) || 0) / gross : 1;
+                items.forEach(i => {
+                    const qty = Number(i.qty) || 0;
+                    const sale = (Number(i.price) || 0) * qty;
+                    lines.push({
+                        sku: i.sku || i.id || i.productName, name: i.productName || i.name || "", category: catOfItem(i), qty: qty,
+                        list: (Number(i.listPrice) || Number(i.price) || 0) * qty, net: sale * factor
+                    });
+                });
+            });
+            return lines;
+        }
+
         function downloadSalesByProduct() {
             runReport("sales by product", (orders) => {
                 const map = new Map();
-                orders.filter(isCounted).forEach(o => {
-                    const items = Array.isArray(o.items) ? o.items : [];
-                    const gross = items.reduce((s, i) => s + (Number(i.price) || 0) * (Number(i.qty) || 0), 0);
-                    const factor = gross > 0 ? (Number(o.totalAmount) || 0) / gross : 1;
-                    items.forEach(i => {
-                        const key = i.sku || i.id || i.productName;
-                        const row = map.get(key) || { sku: key, name: i.productName || i.name || "", units: 0, gross: 0, net: 0, orders: 0 };
-                        const line = (Number(i.price) || 0) * (Number(i.qty) || 0);
-                        row.units += Number(i.qty) || 0; row.gross += line; row.net += line * factor; row.orders += 1;
-                        map.set(key, row);
-                    });
+                salesLines(orders).forEach(l => {
+                    const row = map.get(l.sku) || { sku: l.sku, name: l.name, category: l.category, units: 0, orders: 0, list: 0, net: 0 };
+                    row.units += l.qty; row.orders += 1; row.list += l.list; row.net += l.net;
+                    map.set(l.sku, row);
                 });
-                const rows = [["SKU / ID", "Product", "Units sold", "Orders", "Sales before coupons (Rs)", "Net sales (Rs)"]];
-                Array.from(map.values()).sort((a, b) => b.net - a.net).forEach(r => rows.push([r.sku, r.name, r.units, r.orders, num2(r.gross), num2(r.net)]));
+                const rows = [["SKU / ID", "Product", "Category", "Units sold", "Orders", "Sales at list price (Rs)", "Net sales after all discounts (Rs)"]];
+                Array.from(map.values()).sort((a, b) => b.net - a.net).forEach(r => rows.push([r.sku, r.name, r.category, r.units, r.orders, num2(r.list), num2(r.net)]));
                 return rows;
             }, "lovelybites-sales-by-product");
+        }
+
+        function downloadSalesByCategory() {
+            runReport("sales by category", (orders) => {
+                const map = new Map();
+                salesLines(orders).forEach(l => {
+                    const row = map.get(l.category) || { category: l.category, units: 0, lines: 0, list: 0, net: 0 };
+                    row.units += l.qty; row.lines += 1; row.list += l.list; row.net += l.net;
+                    map.set(l.category, row);
+                });
+                const total = Array.from(map.values()).reduce((s, r) => s + r.net, 0);
+                const rows = [["Category", "Units sold", "Order lines", "Sales at list price (Rs)", "Net sales after all discounts (Rs)", "Share of net sales (%)"]];
+                Array.from(map.values()).sort((a, b) => b.net - a.net)
+                    .forEach(r => rows.push([r.category, r.units, r.lines, num2(r.list), num2(r.net), total > 0 ? num2(r.net * 100 / total) : 0]));
+                return rows;
+            }, "lovelybites-sales-by-category");
         }
 
         function downloadSalesByDay() {
@@ -1110,14 +1257,14 @@
                     const row = map.get(key) || { day: key, orders: 0, units: 0, gross: 0, discount: 0, net: 0, taxable: 0, gst: 0 };
                     row.orders += 1;
                     row.units += items.reduce((s, i) => s + (Number(i.qty) || 0), 0);
-                    row.gross += Number(o.subtotalAmount ?? o.totalAmount) || 0;
-                    row.discount += Number(o.discountAmount) || 0;
+                    row.gross += Number(o.listSubtotalAmount ?? o.subtotalAmount ?? o.totalAmount) || 0;
+                    row.discount += (Number(o.categoryDiscountAmount) || 0) + (Number(o.discountAmount) || 0);
                     row.net += Number(o.totalAmount) || 0;
                     row.taxable += Number(tb.subtotal) || 0;
                     row.gst += Number(tb.totalTaxAmount) || 0;
                     map.set(key, row);
                 });
-                const rows = [["Date", "Orders", "Units", "Sales before coupons (Rs)", "Coupon discounts (Rs)", "Net sales (Rs)", "Taxable value (Rs)", "GST (Rs)"]];
+                const rows = [["Date", "Orders", "Units", "Sales at list price (Rs)", "Discounts: category sale + coupons (Rs)", "Net sales (Rs)", "Taxable value (Rs)", "GST (Rs)"]];
                 Array.from(map.values()).sort((a, b) => a.day.localeCompare(b.day))
                     .forEach(r => rows.push([r.day, r.orders, r.units, num2(r.gross), num2(r.discount), num2(r.net), num2(r.taxable), num2(r.gst)]));
                 return rows;
@@ -1210,6 +1357,244 @@
             } catch (err) { alert("Could not save: " + err.message); }
         }
 
+
+
+        /* ---------------- categories panel ---------------- */
+        function loadCategoriesAdmin() {
+            db.collection("categories").onSnapshot(snap => {
+                adminCategories = snap.docs.map(d => {
+                    const c = d.data();
+                    return { slug: d.id, name: c.name || d.id, visible: c.visible === true, position: Number(c.position) || 0,
+                        discountEnabled: c.discountEnabled === true, discountPercent: Number(c.discountPercent) || 0 };
+                }).sort((a, b) => {
+                    const pa = a.position > 0 ? a.position : 1e9, pb = b.position > 0 ? b.position : 1e9;
+                    return pa !== pb ? pa - pb : a.name.localeCompare(b.name);
+                });
+                renderCategoriesTab();
+                renderProductsTable();
+                renderPromoCats();
+                renderPromoTable();
+            }, err => console.error("categories:", err));
+        }
+
+        function renderCategoriesTab() {
+            const body = document.getElementById('cat-body');
+            if (!body) return;
+            const counts = {};
+            productDocs.forEach(d => { const k = catKeyAdmin(d.data().category); counts[k] = (counts[k] || 0) + 1; });
+            body.innerHTML = adminCategories.length === 0
+                ? `<tr><td colspan="6" class="p-6 text-center text-gray-500">No categories yet. The shop shows all products. Use "Import from my products" or "Add suggested categories" to start.</td></tr>`
+                : adminCategories.map(c => `
+                    <tr>
+                        <td class="p-3"><input type="number" min="0" step="1" id="cat-pos-${c.slug}" value="${c.position || 0}" class="border p-1 rounded w-16 text-xs"></td>
+                        <td class="p-3"><div class="font-semibold text-gray-800">${esc(c.name)}</div><div class="text-xs text-gray-400">plp.html?category=${esc(c.slug)}</div></td>
+                        <td class="p-3">${counts[c.slug] || 0}</td>
+                        <td class="p-3"><input type="checkbox" id="cat-vis-${c.slug}" class="w-4 h-4" ${c.visible ? 'checked' : ''}></td>
+                        <td class="p-3">
+                            <label class="flex items-center gap-2 text-xs"><input type="checkbox" id="cat-den-${c.slug}" ${c.discountEnabled ? 'checked' : ''}> On</label>
+                            <input type="number" min="0" max="90" step="1" id="cat-dpc-${c.slug}" value="${c.discountPercent || 0}" class="border p-1 rounded w-16 text-xs mt-1"> %
+                        </td>
+                        <td class="p-3">
+                            <button onclick="saveCategory('${c.slug}')" class="bg-green-600 text-white px-3 py-1 rounded text-xs font-semibold hover:bg-green-700">Save</button>
+                            <button onclick="deleteCategory('${c.slug}')" class="bg-red-50 border border-red-200 text-red-700 px-3 py-1 rounded text-xs font-semibold hover:bg-red-100 ml-1">Delete</button>
+                        </td>
+                    </tr>`).join('');
+
+            // products the shop cannot show because their category is not on the list
+            const warn = document.getElementById('cat-warning');
+            const orphans = adminCategories.length === 0 ? [] : productDocs.filter(d => !adminCategories.some(c => c.slug === catKeyAdmin(d.data().category)));
+            if (orphans.length) {
+                const names = Array.from(new Set(orphans.map(d => String(d.data().category || '(none)')))).slice(0, 8).join(', ');
+                warn.innerHTML = `⚠ <b>${orphans.length} product(s) are hidden from the shop</b> because their category is not on this list: <b>${esc(names)}</b>. Add those categories here, or change the products' category in the Products tab.`;
+                warn.classList.remove('hidden');
+            } else {
+                warn.classList.add('hidden');
+            }
+        }
+
+        async function addCategory() {
+            const input = document.getElementById('cat-new-name');
+            const name = input.value.trim().replace(/\s+/g, ' ');
+            const slug = catKeyAdmin(name);
+            if (name.length < 2 || !slug) { alert("Please type a category name (at least 2 letters)."); return; }
+            if (adminCategories.some(c => c.slug === slug)) { alert("This category already exists."); return; }
+            if (adminCategories.length === 0 && productDocs.length > 0 &&
+                !confirm("After the first category exists, the shop shows ONLY products whose category is on the list.\n\nTip: press Cancel and use 'Import from my products' first so nothing disappears.\n\nAdd it anyway?")) return;
+            try {
+                await db.collection("categories").doc(slug).set({
+                    name: name, visible: true, position: adminCategories.length + 1, discountEnabled: false, discountPercent: 0,
+                    createdAt: firebase.firestore.FieldValue.serverTimestamp()
+                });
+                input.value = "";
+            } catch (err) { alert("Could not add: " + err.message); }
+        }
+
+        async function addSuggestedCategories() {
+            const wanted = [["Nuts", true], ["Oils", true], ["Flours", true], ["Snacks", true], ["Dry Fruits", true], ["Gift Set", true], ["Festivals", false]];
+            const fresh = wanted.filter(([n]) => !adminCategories.some(c => c.slug === catKeyAdmin(n)));
+            if (fresh.length === 0) { alert("All the suggested categories already exist."); return; }
+            if (adminCategories.length === 0 && productDocs.length > 0 &&
+                !confirm("After the first category exists, the shop shows ONLY products whose category is on the list. Your current products would be hidden until you set their category.\n\nTip: press Cancel and use 'Import from my products' first.\n\nAdd the suggested ones anyway?")) return;
+            try {
+                const batch = db.batch();
+                fresh.forEach(([n, vis], i) => batch.set(db.collection("categories").doc(catKeyAdmin(n)), {
+                    name: n, visible: vis, position: adminCategories.length + i + 1, discountEnabled: false, discountPercent: 0,
+                    createdAt: firebase.firestore.FieldValue.serverTimestamp()
+                }));
+                await batch.commit();
+            } catch (err) { alert("Could not add: " + err.message); }
+        }
+
+        async function importCategoriesFromProducts() {
+            const names = new Map();
+            productDocs.forEach(d => {
+                const raw = String(d.data().category || '').trim();
+                const key = catKeyAdmin(raw);
+                if (key && !adminCategories.some(c => c.slug === key) && !names.has(key)) names.set(key, raw);
+            });
+            if (names.size === 0) { alert("Every category used by your products is already on the list."); return; }
+            if (!confirm("Add these categories from your products?\n\n" + Array.from(names.values()).join(", "))) return;
+            try {
+                const batch = db.batch();
+                let i = 0;
+                names.forEach((raw, key) => batch.set(db.collection("categories").doc(key), {
+                    name: raw, visible: true, position: adminCategories.length + (++i), discountEnabled: false, discountPercent: 0,
+                    createdAt: firebase.firestore.FieldValue.serverTimestamp()
+                }));
+                await batch.commit();
+            } catch (err) { alert("Could not import: " + err.message); }
+        }
+
+        async function saveCategory(slug) {
+            const pct = parseFloat(document.getElementById('cat-dpc-' + slug).value) || 0;
+            const enabled = document.getElementById('cat-den-' + slug).checked;
+            if (pct < 0 || pct > 90) { alert("The discount must be between 0 and 90 %."); return; }
+            if (enabled && pct <= 0) { alert("Please type a discount % above 0, or switch the sale off."); return; }
+            try {
+                await db.collection("categories").doc(slug).update({
+                    visible: document.getElementById('cat-vis-' + slug).checked,
+                    position: Math.max(0, parseInt(document.getElementById('cat-pos-' + slug).value, 10) || 0),
+                    discountEnabled: enabled, discountPercent: pct,
+                    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                });
+                alert("Saved.");
+            } catch (err) { alert("Could not save: " + err.message); }
+        }
+
+        async function deleteCategory(slug) {
+            const used = productDocs.filter(d => catKeyAdmin(d.data().category) === slug).length;
+            if (used > 0) { alert("This category still has " + used + " product(s). Move them to another category first."); return; }
+            if (!confirm("Delete this category?")) return;
+            try { await db.collection("categories").doc(slug).delete(); } catch (err) { alert("Could not delete: " + err.message); }
+        }
+
+        /* ---------------- promo codes ---------------- */
+        function loadPromos() {
+            db.collection("promoCodes").onSnapshot(snap => {
+                promoDocs = snap.docs.map(d => Object.assign({ _id: d.id }, d.data()));
+                renderPromoTable();
+            }, err => console.error("promoCodes:", err));
+        }
+
+        function renderPromoCats(selected) {
+            const box = document.getElementById('promo-cats');
+            if (!box) return;
+            const keep = selected || Array.from(box.querySelectorAll('.promo-cat-check:checked')).map(x => x.dataset.slug);
+            box.innerHTML = adminCategories.length === 0 ? '<span class="text-gray-400">Add categories first (or leave empty for all products).</span>'
+                : adminCategories.map(c => `<label class="flex items-center gap-2"><input type="checkbox" class="promo-cat-check" data-slug="${esc(c.slug)}" ${keep.includes(c.slug) ? 'checked' : ''}> ${esc(c.name)}</label>`).join('');
+        }
+
+        const tsDay = (t) => (t && t.toDate) ? t.toDate().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) : '';
+
+        function renderPromoTable() {
+            const body = document.getElementById('promo-body');
+            if (!body) return;
+            if (promoDocs.length === 0) { body.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-gray-500">No promo codes yet.</td></tr>`; return; }
+            const now = Date.now();
+            body.innerHTML = promoDocs.map(p => {
+                const cats = Array.isArray(p.categories) && p.categories.length
+                    ? p.categories.map(s => (adminCategories.find(c => c.slug === s) || { name: s }).name).join(', ') : 'All products';
+                let status = 'Active', cls = 'bg-green-100 text-green-800';
+                if (p.active !== true) { status = 'Off'; cls = 'bg-gray-100 text-gray-700'; }
+                else if (p.expiresAt && p.expiresAt.toMillis() < now) { status = 'Expired'; cls = 'bg-red-100 text-red-800'; }
+                else if (p.startsAt && p.startsAt.toMillis() > now) { status = 'Not started'; cls = 'bg-yellow-100 text-yellow-800'; }
+                else if (Number(p.maxUses) > 0 && (Number(p.usedCount) || 0) >= Number(p.maxUses)) { status = 'Limit reached'; cls = 'bg-red-100 text-red-800'; }
+                const valid = (tsDay(p.startsAt) || 'now') + ' → ' + (tsDay(p.expiresAt) || 'no end');
+                return `<tr>
+                    <td class="p-3 font-bold">${esc(p._id)}</td>
+                    <td class="p-3">${esc(p.percent)}%${Number(p.minOrder) > 0 ? ` <span class="text-xs text-gray-500">(min ₹${esc(p.minOrder)})</span>` : ''}</td>
+                    <td class="p-3">${esc(cats)}</td>
+                    <td class="p-3 text-xs">${esc(valid)}</td>
+                    <td class="p-3">${esc(p.usedCount || 0)}${Number(p.maxUses) > 0 ? ' / ' + esc(p.maxUses) : ''}${p.oneUsePerCustomer === false ? '' : ' <span class="text-xs text-gray-500">(1 per customer)</span>'}</td>
+                    <td class="p-3"><span class="px-2 py-1 rounded text-xs font-bold ${cls}">${status}</span></td>
+                    <td class="p-3">
+                        <button onclick="editPromo('${esc(p._id)}')" class="bg-gray-100 border px-2 py-1 rounded text-xs font-semibold hover:bg-gray-200">Edit</button>
+                        <button onclick="deletePromo('${esc(p._id)}')" class="bg-red-50 border border-red-200 text-red-700 px-2 py-1 rounded text-xs font-semibold hover:bg-red-100 ml-1">Delete</button>
+                    </td></tr>`;
+            }).join('');
+        }
+
+        function clearPromoForm() {
+            ['promo-code', 'promo-percent', 'promo-start', 'promo-end'].forEach(id => { document.getElementById(id).value = ''; });
+            document.getElementById('promo-code').disabled = false;
+            document.getElementById('promo-min').value = 0;
+            document.getElementById('promo-max').value = 0;
+            document.getElementById('promo-one').checked = true;
+            document.getElementById('promo-active').checked = true;
+            renderPromoCats([]);
+        }
+
+        function editPromo(code) {
+            const p = promoDocs.find(x => x._id === code);
+            if (!p) return;
+            document.getElementById('promo-code').value = p._id;
+            document.getElementById('promo-code').disabled = true;
+            document.getElementById('promo-percent').value = p.percent || '';
+            document.getElementById('promo-min').value = p.minOrder || 0;
+            document.getElementById('promo-max').value = p.maxUses || 0;
+            document.getElementById('promo-start').value = tsDay(p.startsAt);
+            document.getElementById('promo-end').value = tsDay(p.expiresAt);
+            document.getElementById('promo-one').checked = p.oneUsePerCustomer !== false;
+            document.getElementById('promo-active').checked = p.active === true;
+            renderPromoCats(Array.isArray(p.categories) ? p.categories : []);
+            document.getElementById('promo-code').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        async function savePromo() {
+            const status = document.getElementById('promo-status');
+            const code = document.getElementById('promo-code').value.toUpperCase().replace(/\s+/g, '');
+            const percent = parseFloat(document.getElementById('promo-percent').value);
+            const minOrder = Math.max(0, parseFloat(document.getElementById('promo-min').value) || 0);
+            const maxUses = Math.max(0, parseInt(document.getElementById('promo-max').value, 10) || 0);
+            const start = document.getElementById('promo-start').value;
+            const end = document.getElementById('promo-end').value;
+            if (!/^[A-Z0-9_-]{3,24}$/.test(code)) { alert("The code needs 3 to 24 letters or numbers (no spaces)."); return; }
+            if (/^LB-?[A-Z0-9]{6}$/.test(code)) { alert("Codes that look like LB-ABC123 are reserved for welcome codes. Please choose another."); return; }
+            if (isNaN(percent) || percent < 1 || percent > 90) { alert("The discount must be between 1 and 90 %."); return; }
+            if (start && end && start > end) { alert("The end date is before the start date."); return; }
+            const categories = Array.from(document.querySelectorAll('.promo-cat-check:checked')).map(x => x.dataset.slug);
+            const data = {
+                code: code, percent: percent, categories: categories, minOrder: minOrder, maxUses: maxUses,
+                oneUsePerCustomer: document.getElementById('promo-one').checked, active: document.getElementById('promo-active').checked,
+                startsAt: start ? firebase.firestore.Timestamp.fromDate(new Date(start + 'T00:00:00+05:30')) : null,
+                expiresAt: end ? firebase.firestore.Timestamp.fromDate(new Date(end + 'T23:59:59+05:30')) : null,
+                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+            };
+            try {
+                const ref = db.collection("promoCodes").doc(code);
+                const snap = await ref.get();
+                if (!snap.exists) { data.usedCount = 0; data.createdAt = firebase.firestore.FieldValue.serverTimestamp(); }
+                await ref.set(data, { merge: true });
+                status.innerText = "Saved ✓";
+                setTimeout(() => { status.innerText = ""; }, 3000);
+                clearPromoForm();
+            } catch (err) { alert("Could not save: " + err.message); }
+        }
+
+        async function deletePromo(code) {
+            if (!confirm("Delete the code " + code + "?\n\nOrders that already used it keep their record.")) return;
+            try { await db.collection("promoCodes").doc(code).delete(); } catch (err) { alert("Could not delete: " + err.message); }
+        }
 
         /* ---------------- courier file (Shadowfax "Forward Marketplace RTS" template) ---------------- */
         const SHADOWFAX_HEADERS = ["Order Id", "AWB", "Pickup type", "Pickup Name", "Pickup Contact", "Pickup Address Line 1", "Pickup Address Line 2", "Pickup City", "Pickup State", "Pickup Pincode", "Customer Name", "Customer Contact", "Alternate Customer Contact", "Customer Address Line 1", "Customer Address Line 2", "Customer City", "Customer State", "Customer Pincode", "Promised Delivery Date", "Quantity", "Actual Weight", "Volumetric Weight", "Declared Value", "Total Amount", "Cod Amount", "SKU", "Product Name", "Price", "Category", "Brand", "Seller Name", "Seller Address", "Seller State", "GSTIN Number", "HSN Code", "Invoice No", "SGST", "IGST", "CGST", "Total Tax", "Delivery Type", "Remarks", "Return Name", "Return Address Line 1", "Return Address Line 2", "Return City", "Return State", "Return Pincode", "Return Contact", "E-Way Bill", "Order Service", "Reseller Name"];
